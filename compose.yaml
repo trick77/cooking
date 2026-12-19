@@ -16,7 +16,7 @@ services:
     # this file.
     env_file: .env
     environment:
-      TZ: Europe/Zurich
+      TZ: ${TZ:-Europe/Zurich}
       # Sign-in through the OpenID Connect provider; the session secret and the
       # OIDC settings come from .env.
       BACKEND_AUTH_MODE: oidc
