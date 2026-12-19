@@ -124,17 +124,26 @@ func (s *Store) path(id int64, size string) string {
 	return filepath.Join(s.dir, fmt.Sprintf("%d-%s.jpg", id, size))
 }
 
-// decode sniffs the real format (JPEG, PNG or WebP only), refuses a decompression bomb and decodes the rest.
-func decode(data []byte) (image.Image, error) {
+// decodeConfig sniffs the real format (JPEG, PNG or WebP only) and reads the dimensions; it refuses a decompression
+// bomb.
+func decodeConfig(data []byte) (image.Config, error) {
 	if ct := http.DetectContentType(data); ct != "image/jpeg" && ct != "image/png" && ct != "image/webp" {
-		return nil, fmt.Errorf("%w: %s", ErrUnsupported, ct)
+		return image.Config{}, fmt.Errorf("%w: %s", ErrUnsupported, ct)
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnsupported, err)
+		return image.Config{}, fmt.Errorf("%w: %w", ErrUnsupported, err)
 	}
 	if int64(cfg.Width)*int64(cfg.Height) > maxPixels {
-		return nil, fmt.Errorf("%w: %dx%d", ErrTooLarge, cfg.Width, cfg.Height)
+		return image.Config{}, fmt.Errorf("%w: %dx%d", ErrTooLarge, cfg.Width, cfg.Height)
+	}
+	return cfg, nil
+}
+
+// decode is the image in data, behind decodeConfig's checks.
+func decode(data []byte) (image.Image, error) {
+	if _, err := decodeConfig(data); err != nil {
+		return nil, err
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {

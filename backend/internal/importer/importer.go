@@ -50,14 +50,16 @@ type Service struct {
 	recipes *recipes.Service
 	llm     *llm.Client
 	fetch   PageFetcher
+	size    PhotoSizer
 }
 
-// New returns an importer over the recipe service, one model client and a page fetcher (nil: NewPageFetcher()).
-func New(recipeSvc *recipes.Service, client *llm.Client, fetch PageFetcher) *Service {
+// New returns an importer over the recipe service, one model client, a page fetcher (nil: NewPageFetcher()) and the
+// photo sizer that tells photos from thumbnails (nil: the page's images are taken as they are).
+func New(recipeSvc *recipes.Service, client *llm.Client, fetch PageFetcher, size PhotoSizer) *Service {
 	if fetch == nil {
 		fetch = NewPageFetcher()
 	}
-	return &Service{recipes: recipeSvc, llm: client, fetch: fetch}
+	return &Service{recipes: recipeSvc, llm: client, fetch: fetch, size: size}
 }
 
 // NewPageFetcher is the default page fetcher: webfetch with its SSRF guard, raw HTML, at most maxPageBytes, and HTML
@@ -78,8 +80,12 @@ func NewPageFetcher() PageFetcher {
 
 // Import turns the page at rawURL into a draft, or reports the recipe already holding that address (no page fetch
 // and no model call then). The draft's image_urls come from the page itself; its similar list is the collection's
-// recipes under the same normalised title. Nothing is written to the database.
-func (s *Service) Import(ctx context.Context, rawURL string) (Result, error) {
+// recipes under the same normalised title. Nothing is written to the database. progress (may be nil) is called on
+// this goroutine as the import moves on; a bad or known address reports none.
+func (s *Service) Import(ctx context.Context, rawURL string, progress func(Progress)) (Result, error) {
+	if progress == nil {
+		progress = func(Progress) {}
+	}
 	rawURL = strings.TrimSpace(rawURL)
 	u, err := url.Parse(rawURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -92,19 +98,28 @@ func (s *Service) Import(ctx context.Context, rawURL string) (Result, error) {
 	if ref != nil {
 		return Result{DuplicateOf: ref}, nil
 	}
+	progress(Progress{Stage: StageFetch})
 	doc, contentType, err := s.fetch(ctx, rawURL)
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: %w", ErrLoad, err)
 	}
 	p := extract(u, decodeHTML(doc, contentType))
+	progress(Progress{Stage: StageRead, Title: p.title})
+	// The photos are measured while the model works; a failed import cancels that.
+	photoCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	images := make(chan []string, 1)
+	go func() { images <- s.pickPhotos(photoCtx, p) }()
 	var d draft
-	if err := s.llm.JSON(ctx, systemPrompt, userPrompt(p), draftName, draftSchema, &d); err != nil {
+	if err := s.llm.JSON(ctx, systemPrompt, userPrompt(p), draftName, draftSchema, &d,
+		writeProgress(p.title, progress)); err != nil {
 		return Result{}, fmt.Errorf("%w: %w", ErrRead, err)
 	}
-	in := d.input(rawURL, p.images)
+	in := d.input(rawURL, nil)
 	if !d.IsRecipe || in.Title == "" || len(in.Ingredients) == 0 {
 		return Result{}, ErrNoRecipe
 	}
+	in.ImageURLs = <-images
 	refs, err := s.recipes.Similar(ctx, in.Title, 0)
 	if err != nil {
 		return Result{}, err
