@@ -389,3 +389,44 @@ func TestImport_charset(t *testing.T) {
 		t.Errorf("request = %s, want the page's umlauts intact", req)
 	}
 }
+
+// TestImport_trimsReviews: a Recipe padded with reviews is still sent as its
+// JSON-LD (the model never sees the padding), and only falls back to the page
+// text when it stays too large after the trim.
+func TestImport_trimsReviews(t *testing.T) {
+	review := `{"@type":"Review","reviewBody":"` + strings.Repeat("lecker ", 3000) + `"}`
+	page := `<html><head><script type="application/ld+json">` +
+		`{"@type":"Recipe","name":"Kuchen","recipeIngredient":["1 Ei"],"image":"https://cdn.example/k.jpg",` +
+		`"review":[` + review + `,` + review + `]}` +
+		`</script></head><body>Der Rest der Seite</body></html>`
+	f := newFixture(t, page)
+	f.llmSrv.SetReply(germanDraft)
+	if _, err := f.importPage(t, "/"); err != nil {
+		t.Fatalf("Import: %v", err)
+	}
+	req := f.requestText(t)
+	if !strings.Contains(req, "Kuchen") || !strings.Contains(req, "recipeIngredient") {
+		t.Errorf("request = %s, want the JSON-LD recipe", req)
+	}
+	if strings.Contains(req, "reviewBody") || strings.Contains(req, "lecker") {
+		t.Error("request still carries the reviews")
+	}
+	if strings.Contains(req, "Der Rest der Seite") {
+		t.Error("the page text was used although the trimmed JSON-LD fits")
+	}
+
+	// Still too large after the trim: the page text is what the model reads.
+	big := `<html><head><script type="application/ld+json">` +
+		`{"@type":"Recipe","name":"Roman","recipeIngredient":["1 Ei"],"description":"` +
+		strings.Repeat("lang ", 6000) + `"}` +
+		`</script></head><body>Der Rest der Seite</body></html>`
+	f = newFixture(t, big)
+	f.llmSrv.SetReply(germanDraft)
+	if _, err := f.importPage(t, "/"); err != nil {
+		t.Fatalf("Import: %v", err)
+	}
+	req = f.requestText(t)
+	if !strings.Contains(req, "Der Rest der Seite") {
+		t.Error("request = want the page text when the recipe is too large")
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -167,9 +168,19 @@ func devClaims() Claims {
 }
 
 // safeReturnTo keeps only a local path for the login to return to; anything else is "/" so the login can never
-// bounce the browser off the site.
+// bounce the browser off the site: a local path has no scheme, no host, no backslash and no control character
+// (which the browser would strip before parsing, " /evil.example" style).
 func safeReturnTo(v string) string {
-	if v == "" || !strings.HasPrefix(v, "/") || strings.HasPrefix(v, "//") || strings.Contains(v, "\\") {
+	if v == "" || !strings.HasPrefix(v, "/") || strings.HasPrefix(v, "//") {
+		return "/"
+	}
+	for _, r := range v {
+		if r < 0x20 || r == 0x7f || r == '\\' {
+			return "/"
+		}
+	}
+	u, err := url.Parse(v)
+	if err != nil || u.Scheme != "" || u.Host != "" {
 		return "/"
 	}
 	return v

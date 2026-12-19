@@ -45,7 +45,8 @@ func extract(base *url.URL, doc []byte) page {
 	}
 	var candidates []string
 	if recipe != nil {
-		if raw, err := json.Marshal(recipe); err == nil && len(raw) <= maxPromptChars {
+		trimmed := trimJSONLD(recipe)
+		if raw, err := json.Marshal(trimmed); err == nil && len(raw) <= maxPromptChars {
 			p.jsonLD = raw
 		}
 		imageURLs(recipe["image"], &candidates)
@@ -101,6 +102,41 @@ func findRecipe(v any) map[string]any {
 		}
 	}
 	return nil
+}
+
+// trimKeys are the JSON-LD keys no draft needs: reviews and ratings pile up to
+// a whole page of the prompt, and the essentials (title, ingredients, steps,
+// image) are never among them.
+var trimKeys = map[string]bool{
+	"review": true, "reviews": true, "comment": true, "comments": true,
+	"aggregaterating": true, "video": true, "nutrition": true, "publisher": true,
+	"author": true, "editor": true, "interactionstatistic": true,
+	"mainentityofpage": true, "ispartof": true, "potentialaction": true,
+	"datepublished": true, "datemodified": true, "inlanguage": true,
+	"sameas": true, "award": true, "keywords": true,
+}
+
+// trimJSONLD drops those keys everywhere in the parsed document, so a Recipe
+// with a year of reviews still measures as itself before the size check (which
+// then falls back to the page text only when it is still too large).
+func trimJSONLD(v any) any {
+	switch t := v.(type) {
+	case map[string]any:
+		for key, value := range t {
+			if trimKeys[strings.ToLower(key)] {
+				delete(t, key)
+				continue
+			}
+			t[key] = trimJSONLD(value)
+		}
+		return t
+	case []any:
+		for i := range t {
+			t[i] = trimJSONLD(t[i])
+		}
+		return t
+	}
+	return v
 }
 
 // isRecipe reports whether a JSON-LD object is of @type Recipe.

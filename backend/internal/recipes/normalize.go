@@ -30,8 +30,13 @@ func NormalizeURL(s string) string {
 		host = strings.TrimPrefix(host, "www.")
 	}
 	u.Host = host
-	u.Fragment = ""
-	u.RawFragment = ""
+	// A fragment that is a route (#/rezept/12, #!seite) is part of the address:
+	// two hash-routed pages are two recipes. Everything else (a #top anchor) is
+	// decoration and drops.
+	if !strings.HasPrefix(u.Fragment, "/") && !strings.HasPrefix(u.Fragment, "!") {
+		u.Fragment = ""
+		u.RawFragment = ""
+	}
 	u.Path = strings.TrimRight(u.Path, "/")
 	if u.RawQuery != "" {
 		q := u.Query() // sorts keys and drops malformed parameters: equal URLs must end up equal

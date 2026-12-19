@@ -56,6 +56,14 @@ func TestSafeReturnTo(t *testing.T) {
 		{"http://evil.example/x", "/"},
 		{"/\\evil.example", "/"},
 		{"rezepte/5", "/"},
+		// Control characters: the browser strips them before parsing, so a
+		// tab/newline could hide an absolute address ("//evil.example").
+		{"/\t/evil.example", "/"},
+		{"/\n/evil.example", "/"},
+		{"/\r/evil.example", "/"},
+		{"/rezepte\t/5", "/"},
+		{" /rezepte/5", "/"},
+		{"/rezepte/5?weiter=/weiter", "/rezepte/5?weiter=/weiter"},
 	} {
 		if got := safeReturnTo(tc.in); got != tc.want {
 			t.Errorf("safeReturnTo(%q) = %q, want %q", tc.in, got, tc.want)
