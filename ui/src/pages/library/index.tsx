@@ -5,10 +5,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement } from "react";
 
-import { createCollection, listCollections } from "../../api/collections";
+import { createCollection } from "../../api/collections";
 import { getCuisines, getRecipes, getTags } from "../../api/recipes";
-import type { Collection, RecipeCard } from "../../api/types";
+import type { RecipeCard } from "../../api/types";
 import { useAuth } from "../../app/auth";
+import { useCollections } from "../../app/collections";
 import { Link, navigate, useRoute } from "../../app/routing";
 import { MoreButton } from "../../app/Shell";
 import { useToast } from "../../app/toast";
@@ -133,8 +134,7 @@ export function LibraryPage() {
   const [result, setResult] = useState<ListResult | null>(null);
   const [reload, setReload] = useState(0);
   const [vocab, setVocab] = useState<Vocab | null>(null);
-  const [collections, setCollections] = useState<Collection[]>([]);
-  const [collectionReload, setCollectionReload] = useState(0);
+  const { collections, reload: reloadCollections } = useCollections();
   const [newName, setNewName] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -187,21 +187,6 @@ export function LibraryPage() {
       cancelled = true;
     };
   }, [reload]);
-
-  // The collections strip.
-  useEffect(() => {
-    let cancelled = false;
-    listCollections()
-      .then((list) => {
-        if (!cancelled) setCollections(list);
-      })
-      .catch(() => {
-        // Guests and offline: the strip simply stays empty.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [collectionReload]);
 
   // Keep the input in step with the URL (back/forward, filter changes).
   useEffect(() => {
@@ -259,7 +244,7 @@ export function LibraryPage() {
         setSaving(false);
         setNewName("");
         setSheet(null);
-        setCollectionReload((n) => n + 1);
+        reloadCollections();
         toast.show("Sammlung angelegt");
       })
       .catch((cause: unknown) => {
@@ -268,7 +253,7 @@ export function LibraryPage() {
           message(cause, "Die Sammlung konnte nicht angelegt werden."),
         );
       });
-  }, [newName, saving, toast]);
+  }, [newName, saving, toast, reloadCollections]);
 
   const filtersActive = activeFilterCount(state) > 0;
   const sheetDef: FilterDef | null =

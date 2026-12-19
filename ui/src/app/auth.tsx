@@ -12,6 +12,7 @@ import type { ReactElement, ReactNode } from "react";
 
 import { getMe, logout as apiLogout, startLogin } from "../api/auth";
 import type { Me } from "../api/types";
+import { useToast } from "./toast";
 
 export interface AuthValue {
   /** null while the session is loading. */
@@ -31,6 +32,22 @@ export function AuthProvider({
   children: ReactNode;
 }): ReactElement {
   const [me, setMe] = useState<Me | null>(null);
+  const { show } = useToast();
+
+  // A failed sign-in comes back as ?auth_error=1: say so once and take the
+  // parameter out of the URL, so a reload does not repeat the news.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("auth_error")) return;
+    params.delete("auth_error");
+    const search = params.toString();
+    window.history.replaceState(
+      {},
+      "",
+      window.location.pathname + (search === "" ? "" : `?${search}`),
+    );
+    show("Die Anmeldung hat nicht geklappt. Hast du Zugang zu Cooking?");
+  }, [show]);
 
   const refresh = useCallback(async () => {
     try {

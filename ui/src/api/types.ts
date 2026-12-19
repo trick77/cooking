@@ -55,6 +55,12 @@ export interface Recipe {
   cook_log?: CookLogEntry[];
 }
 
+// SaveResult is the answer of a create/update: the saved recipe plus how many
+// of the submitted image_urls could not be loaded (omitted when none did).
+export interface SaveResult extends Recipe {
+  photo_failures?: number;
+}
+
 export interface RecipeCard {
   id: number;
   title: string;

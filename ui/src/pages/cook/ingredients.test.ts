@@ -52,3 +52,37 @@ test("an empty ingredient name never matches", () => {
     ingredientsForStep("Alles verrühren", [ingredient("  ")]),
   ).toHaveLength(0);
 });
+
+test("matches a plural or case ending, but no other word", () => {
+  // "Ei" is "Ei", "Eier" and "Eiern", never "ein" or "einrühren".
+  const names = [ingredient("Ei")];
+  expect(ingredientsForStep("2 Ei schlagen", names)).toHaveLength(1);
+  expect(ingredientsForStep("Die Eier schlagen", names)).toHaveLength(1);
+  expect(ingredientsForStep("Die Eiern trennen", names)).toHaveLength(1);
+  expect(ingredientsForStep("Ein Gemüse einrühren", names)).toHaveLength(0);
+  expect(ingredientsForStep("eine Zwiebel dazu", names)).toHaveLength(0);
+});
+
+test("matches the plural of a consonant stem and the genitive", () => {
+  expect(
+    ingredientsForStep("Die Zwiebeln hacken", [ingredient("Zwiebel")]),
+  ).toHaveLength(1);
+  expect(
+    ingredientsForStep("Das Mehl sieben", [ingredient("Mehl")]),
+  ).toHaveLength(1);
+  expect(
+    ingredientsForStep("Die Mehls menge reicht", [ingredient("Mehl")]),
+  ).toHaveLength(1);
+  expect(
+    ingredientsForStep("Suppen und Saucen", [ingredient("Suppe")]),
+  ).toHaveLength(1);
+});
+
+test("umlauts match in both spellings at the word end", () => {
+  expect(
+    ingredientsForStep("Käse darüber, Käsesorte egal", [ingredient("Käse")]),
+  ).toHaveLength(1);
+  expect(
+    ingredientsForStep("Den Käse reiben", [ingredient("Käse")]),
+  ).toHaveLength(1);
+});

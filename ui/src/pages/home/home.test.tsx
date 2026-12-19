@@ -223,3 +223,45 @@ test("a failed home load offers a retry", async () => {
   ).toBeInTheDocument();
   expect(attempts).toBe(2);
 });
+
+test("the hero search goes to the library with q", async () => {
+  stubBackend({
+    "GET /api/v1/home": { season: "winter", rows: [], recent: [] },
+    "GET /api/v1/recipes": { recipes: [] },
+    "GET /api/v1/me": { authenticated: false, import: false },
+    "GET /api/v1/tags": { tags: [] },
+    "GET /api/v1/cuisines": { cuisines: [] },
+    "GET /api/v1/collections": { collections: [] },
+  });
+  render(<App />);
+  const search = await screen.findByLabelText("Rezept, Zutat oder Tag suchen");
+  fireEvent.change(search, { target: { value: "suppe" } });
+  fireEvent.submit(search.closest("form") as HTMLFormElement);
+  expect(window.location.pathname).toBe("/rezepte");
+  expect(window.location.search).toBe("?q=suppe");
+});
+
+test("a surprise without a total time shows none", async () => {
+  stubBackend({
+    "GET /api/v1/home": { season: "winter", rows: [], recent: [] },
+    "GET /api/v1/home/surprise": {
+      recipe: {
+        id: 3,
+        title: "Salzwasser",
+        total_min: 0,
+        rating: null,
+        last_cooked: null,
+        cooked_count: 0,
+        seasons: [],
+        photo_id: null,
+      },
+    },
+    "GET /api/v1/me": { authenticated: false, import: false },
+    "GET /api/v1/collections": { collections: [] },
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByText("Überrasch mich"));
+  const card = await screen.findByText("Salzwasser");
+  expect(card.parentElement?.textContent).not.toContain("Min.");
+  expect(card.parentElement?.textContent).toContain("Passt immer");
+});

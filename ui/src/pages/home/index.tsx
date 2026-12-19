@@ -3,12 +3,12 @@
 // "Zuletzt gekocht" list (mock .rowlist/.rrow).
 
 import { useCallback, useEffect, useState } from "react";
-import type { ReactElement } from "react";
+import type { FormEvent, ReactElement } from "react";
 
 import { photoURL } from "../../api/photos";
 import { getHome, getSurprise } from "../../api/recipes";
 import type { Home, RecipeCard as RecipeCardData } from "../../api/types";
-import { Link } from "../../app/routing";
+import { Link, navigate } from "../../app/routing";
 import { MoreButton } from "../../app/Shell";
 import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
@@ -85,7 +85,7 @@ function SurpriseCard({
         <small>Wie wär’s mit …</small>
         <b>{card.title}</b>
         <span>
-          {formatMinutes(card.total_min)} ·{" "}
+          {card.total_min > 0 ? `${formatMinutes(card.total_min)} · ` : null}
           {fits ? `Passt zum ${seasonLabel(season)}` : "Passt immer"}
         </span>
       </div>
@@ -103,6 +103,18 @@ export function HomePage() {
     undefined,
   );
   const [surpriseHint, setSurpriseHint] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+
+  // The hero's search goes to the library with its q: searching is the
+  // library's job, the start page only sends the reader there.
+  const submitSearch = (event: FormEvent): void => {
+    event.preventDefault();
+    const term = query.trim();
+    navigate({
+      name: "library",
+      query: term === "" ? "" : `?q=${encodeURIComponent(term)}`,
+    });
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -198,6 +210,18 @@ export function HomePage() {
             </svg>
           </span>
         </h1>
+        <form className="search" role="search" onSubmit={submitSearch}>
+          <Icon name="search" size={20} />
+          <input
+            type="search"
+            placeholder="Rezept, Zutat oder Tag suchen"
+            aria-label="Rezept, Zutat oder Tag suchen"
+            enterKeyHint="search"
+            autoComplete="off"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </form>
         <div className="hero-actions">
           <Button variant="primary" onClick={draw}>
             <Icon name="shuffle" size={20} />

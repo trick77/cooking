@@ -1,14 +1,13 @@
 // The two sheets of the recipe detail: "Heute gekocht" (optional note, logged
 // in) and "Sammlung" (toggle the recipe in/out of the collections).
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { ReactElement } from "react";
 
-import { listCollections } from "../../api/collections";
+import { useCollections } from "../../app/collections";
 import type { Collection, Recipe } from "../../api/types";
 import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
-import { Spinner } from "../../components/Spinner";
 
 const NOTE_CHIPS = [
   "War perfekt",
@@ -75,25 +74,9 @@ export function CollectionsSheet({
   recipe,
   onToggle,
 }: CollectionsSheetProps): ReactElement {
-  const [collections, setCollections] = useState<Collection[] | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    listCollections()
-      .then((list) => {
-        if (!cancelled) setCollections(list);
-      })
-      .catch(() => {
-        if (!cancelled) setCollections([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  if (collections === null)
-    return <Spinner label="Sammlungen werden geladen" />;
-
+  // The shared list: a collection created on another screen shows up here, and
+  // toggling here keeps the sidebar in step through the same context.
+  const { collections } = useCollections();
   const memberIds = new Set(recipe.collections.map((entry) => entry.id));
 
   return (

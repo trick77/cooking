@@ -2,7 +2,13 @@
 // navigation between pages and the theme switch in the "Mehr" sheet.
 // The API is stubbed on a URL predicate; there is no backend in tests.
 
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 
 import { App } from "./App";
 
@@ -178,4 +184,38 @@ test("the Mehr sheet switches the theme and persists it", async () => {
     name: "Was kochen wir heute?",
   });
   expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+});
+
+test("a failed sign-in says so once and takes the parameter out of the URL", async () => {
+  window.history.pushState({}, "", "/?auth_error=1&weiter=1");
+  stubBackend();
+  render(<App />);
+  expect(
+    await screen.findByText(
+      "Die Anmeldung hat nicht geklappt. Hast du Zugang zu Cooking?",
+    ),
+  ).toBeInTheDocument();
+  expect(window.location.search).toBe("?weiter=1");
+});
+
+test("a navigation starts at the top, back returns to the saved position", async () => {
+  stubBackend();
+  render(<App />);
+  const view = document.querySelector("main.view") as HTMLElement;
+  Object.defineProperty(view, "scrollTop", {
+    value: 42,
+    writable: true,
+    configurable: true,
+  });
+  fireEvent.scroll(view);
+
+  // A navigation by click: the page starts at the top.
+  fireEvent.click(screen.getAllByText("Rezepte")[0]);
+  await waitFor(() => expect(window.location.pathname).toBe("/rezepte"));
+  expect(view.scrollTop).toBe(0);
+
+  // Back to the entry the scroll position was saved for: restored.
+  window.history.replaceState({ app: true, key: 0 }, "", "/");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  expect(view.scrollTop).toBe(42);
 });

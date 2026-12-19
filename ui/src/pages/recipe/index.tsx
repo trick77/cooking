@@ -12,7 +12,8 @@ import { deleteCooked, logCooked, setRating } from "../../api/recipes";
 import { setShoppingServings } from "../../api/shopping";
 import type { Collection, Ingredient } from "../../api/types";
 import { useAuth } from "../../app/auth";
-import { Link } from "../../app/routing";
+import { useCollections } from "../../app/collections";
+import { backToLibrary, Link } from "../../app/routing";
 import { useToast } from "../../app/toast";
 import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
@@ -80,6 +81,7 @@ async function shareRecipe(title: string, url: string): Promise<string | null> {
 export function RecipePage({ id }: { id: number }) {
   const { me, login } = useAuth();
   const toast = useToast();
+  const { reload: reloadCollections } = useCollections();
   const authed = me?.authenticated ?? false;
 
   const { recipe, status, error, reload } = useRecipe(id);
@@ -169,7 +171,7 @@ export function RecipePage({ id }: { id: number }) {
       add
         ? addRecipeToCollection(collection.id, id)
         : removeRecipeFromCollection(collection.id, id),
-    );
+    ).then(reloadCollections);
   };
 
   return (
@@ -179,7 +181,7 @@ export function RecipePage({ id }: { id: number }) {
           type="button"
           className="iconbtn"
           aria-label="Zurück"
-          onClick={() => window.history.back()}
+          onClick={() => backToLibrary()}
         >
           <Icon name="back" />
         </button>
@@ -238,7 +240,9 @@ export function RecipePage({ id }: { id: number }) {
             </div>
             <div className="tot">
               <small>Total</small>
-              <b>{formatMinutes(recipe.total_min)}</b>
+              <b>
+                {recipe.total_min > 0 ? formatMinutes(recipe.total_min) : "–"}
+              </b>
             </div>
           </div>
           <div className="rate">

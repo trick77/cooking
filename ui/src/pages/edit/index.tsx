@@ -3,7 +3,7 @@
 // (form.tsx) with save, the duplicate/similar conflicts, the photo upload
 // and (edit mode) loading and deleting a recipe.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 
 import { ApiError, SaveConflictError } from "../../api/http";
@@ -16,8 +16,7 @@ import {
 } from "../../api/recipes";
 import type { ImportResult, Photo, Recipe } from "../../api/types";
 import { useAuth } from "../../app/auth";
-import { Link, navigate, pathForRoute } from "../../app/routing";
-import type { Route } from "../../app/routing";
+import { backToRecipe, Link, navigate } from "../../app/routing";
 import { MoreButton } from "../../app/Shell";
 import { useToast } from "../../app/toast";
 import { Button } from "../../components/Button";
@@ -59,13 +58,6 @@ export function EditPage({ id }: { id?: number }) {
   ) : (
     <EditFlow id={id} />
   );
-}
-
-// replaceRoute is navigate() with the history entry replaced: after a save
-// the form's entry should not stay behind in the back button.
-function replaceRoute(route: Route): void {
-  window.history.replaceState({}, "", pathForRoute(route));
-  window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
 function NewFlow({ canImport }: { canImport: boolean }): ReactElement {
@@ -228,7 +220,7 @@ function EditFlow({ id }: { id: number }): ReactElement {
       initial={draftFromRecipe(recipe)}
       saveLabel="Änderungen speichern"
       existingPhotos={recipe.photos}
-      onBack={() => navigate({ name: "recipe", id: recipe.id })}
+      onBack={() => backToRecipe(recipe.id)}
     />
   );
 }
@@ -253,46 +245,84 @@ function FormScreen(props: FormScreenProps): ReactElement {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<SaveConflictError | null>(null);
-  const [pending, setPending] = useState<SavePayload | null>(null);
   const [uploading, setUploading] = useState<{
     index: number;
     total: number;
   } | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [photoFailures, setPhotoFailures] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<number | null>(null);
+  const [doneUploads, setDoneUploads] = useState<string[]>([]);
+  const [doneDeletes, setDoneDeletes] = useState<number[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const problems = useRef<HTMLDivElement | null>(null);
+
+  // After a failed save the notice is at the top while the save button is in
+  // the sticky bar: bring the first problem into view and give it the focus.
+  useEffect(() => {
+    if (
+      error === null &&
+      conflict === null &&
+      uploadError === null &&
+      photoFailures === null
+    ) {
+      return;
+    }
+    problems.current?.scrollIntoView?.({ block: "start" });
+    problems.current?.focus?.({ preventScroll: true });
+  }, [error, conflict, uploadError, photoFailures]);
 
   const save = async (payload: SavePayload, force: boolean) => {
     setSaving(true);
     setError(null);
     setConflict(null);
     setUploadError(null);
+    setPhotoFailures(null);
     try {
-      const recipe =
-        props.id === undefined
+      // The first save creates the recipe, every retry updates that one: a
+      // second create would conflict with its own title.
+      const targetId = savedId ?? props.id;
+      const saved =
+        targetId === undefined
           ? await createRecipe(payload.input, { force })
-          : await updateRecipe(props.id, payload.input);
+          : await updateRecipe(targetId, payload.input);
+      setSavedId(saved.id);
+      // Photo deletes happen once: a retry must not 404 on one already gone.
       for (const photoId of payload.removePhotoIds) {
-        await deletePhoto(recipe.id, photoId);
+        if (doneDeletes.includes(photoId)) continue;
+        await deletePhoto(saved.id, photoId);
+        setDoneDeletes((current) => [...current, photoId]);
       }
-      // A failed photo upload never rolls the recipe back: the server's
-      // message is shown and the form stays open to retry.
+      // A failed photo upload never rolls the recipe back: the message is
+      // shown and the form stays open to retry. A retry uploads only the
+      // photos that did not make it the first time.
       const failures: string[] = [];
       for (let index = 0; index < payload.newPhotos.length; index++) {
+        const photo = payload.newPhotos[index];
+        if (doneUploads.includes(photo.key)) continue;
         setUploading({ index: index + 1, total: payload.newPhotos.length });
         try {
-          await uploadPhoto(recipe.id, toFile(payload.newPhotos[index]));
+          await uploadPhoto(saved.id, toFile(photo));
+          setDoneUploads((current) => [...current, photo.key]);
         } catch (uploadErr) {
           failures.push(messageOf(uploadErr));
         }
       }
+      // The imported image_urls the server could not load are counted in the
+      // answer: say so instead of losing them behind a navigation.
+      const failed = saved.photo_failures ?? 0;
+      if (failed > 0) {
+        setPhotoFailures(
+          `${failed} von ${payload.input.image_urls.length} Fotos liessen sich nicht laden.`,
+        );
+      }
       if (failures.length > 0) {
-        setSavedId(recipe.id);
         setUploadError(failures.join(" "));
         return;
       }
-      replaceRoute({ name: "recipe", id: recipe.id });
+      if (failed > 0) return;
+      backToRecipe(saved.id);
       show(
         props.id === undefined
           ? "Rezept gespeichert."
@@ -309,7 +339,6 @@ function FormScreen(props: FormScreenProps): ReactElement {
         saveErr.similar !== undefined &&
         saveErr.similar.length > 0
       ) {
-        setPending(payload);
         setConflict(saveErr);
       } else {
         setError(messageOf(saveErr));
@@ -338,7 +367,7 @@ function FormScreen(props: FormScreenProps): ReactElement {
 
   const similarList = props.similar ?? [];
   const notices = (
-    <>
+    <div ref={problems} tabIndex={-1}>
       {props.imported ? (
         <div className="notice">
           <Icon name="globe" size={20} />
@@ -417,13 +446,10 @@ function FormScreen(props: FormScreenProps): ReactElement {
               </p>
             </div>
           </div>
-          <Button
-            variant="primary"
-            block
-            onClick={() => {
-              if (pending !== null) void save(pending, true);
-            }}
-          >
+          {/* A submit button like the save button: the payload is rebuilt from
+              the form's current state on the way out, and the name tells the
+              form that this one overrides the conflict. */}
+          <Button variant="primary" block type="submit" name="force">
             Trotzdem speichern
           </Button>
         </>
@@ -456,7 +482,25 @@ function FormScreen(props: FormScreenProps): ReactElement {
           </div>
         </div>
       )}
-    </>
+      {photoFailures === null ? null : (
+        <div className="notice warn">
+          <Icon name="camera" size={20} />
+          <div>
+            <p>{photoFailures}</p>
+            {savedId === null ? null : (
+              <p>
+                <Link
+                  route={{ name: "recipe", id: savedId }}
+                  className="linkbtn"
+                >
+                  Zum Rezept
+                </Link>
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
   );
 
   return (
@@ -465,7 +509,7 @@ function FormScreen(props: FormScreenProps): ReactElement {
         initial={props.initial}
         saveLabel={props.saveLabel}
         saving={saving || deleting}
-        onSave={(payload) => void save(payload, false)}
+        onSave={(payload, isForced) => void save(payload, isForced)}
         onCancel={props.onBack}
         notices={notices}
         status={
