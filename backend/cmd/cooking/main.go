@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -13,10 +14,13 @@ import (
 	"github.com/trick77/ship/kit/logging"
 	"github.com/trick77/ship/kit/run"
 	"github.com/trick77/ship/kit/version"
+	"github.com/trick77/toolkit/llmwire"
 
 	"github.com/trick77/cooking/internal/auth"
 	"github.com/trick77/cooking/internal/config"
 	"github.com/trick77/cooking/internal/httpapi"
+	"github.com/trick77/cooking/internal/importer"
+	"github.com/trick77/cooking/internal/llm"
 	"github.com/trick77/cooking/internal/photos"
 	"github.com/trick77/cooking/internal/recipes"
 	"github.com/trick77/cooking/internal/shopping"
@@ -67,14 +71,26 @@ func serve(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	recipeSvc := recipes.New(db)
+	// The URL import needs a chat model; without one it is off.
+	var importerSvc *importer.Service
+	if cfg.ChatModel != "" {
+		client, err := llm.New(cfg.ChatModel, llmwire.Config{Logger: log, CallTimeout: 2 * time.Minute})
+		if err != nil {
+			return fmt.Errorf("BACKEND_CHAT_MODEL: %w", err)
+		}
+		importerSvc = importer.New(recipeSvc, client, nil)
+		log.Info("url import on", "model", cfg.ChatModel)
+	}
 	handler := httpapi.New(httpapi.Deps{
 		Log:      log,
 		Dist:     web.Dist(),
-		Recipes:  recipes.New(db),
+		Recipes:  recipeSvc,
 		Shopping: shopping.New(db),
 		Auth:     signIn,
 		Photos:   photoStore,
 		Fetch:    photos.NewFetcher(nil),
+		Importer: importerSvc,
 		Now:      time.Now,
 	})
 	srv := httpx.NewServer(cfg.Addr, handler)

@@ -18,6 +18,7 @@ import (
 	"github.com/trick77/ship/kit/version"
 
 	"github.com/trick77/cooking/internal/auth"
+	"github.com/trick77/cooking/internal/importer"
 	"github.com/trick77/cooking/internal/photos"
 	"github.com/trick77/cooking/internal/recipes"
 	"github.com/trick77/cooking/internal/shopping"
@@ -38,9 +39,11 @@ type Deps struct {
 	// Photos stores the photo files; Fetch downloads photo candidates for the URL import.
 	Photos *photos.Store
 	Fetch  *photos.Fetcher
+	// Importer turns a recipe page's address into a draft; nil turns POST /api/v1/import/url off.
+	Importer *importer.Service
 	// Now is the clock ("today" for the cook log); nil means time.Now.
 	Now func() time.Time
-	// ImportEnabled turns on the URL import (/me reports it); unit B3 switches it on.
+	// ImportEnabled is what /me reports; New derives it from Importer (non-nil).
 	ImportEnabled bool
 }
 
@@ -70,6 +73,7 @@ func New(d Deps) http.Handler {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
+	d.ImportEnabled = d.Importer != nil
 	a := &api{d: d}
 	mux := http.NewServeMux()
 	httpx.Health(mux, d.Log)
@@ -118,6 +122,7 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.Handle("DELETE /api/v1/shopping/items/{iid}", a.gated(http.HandlerFunc(a.deleteShoppingItem)))
 	mux.Handle("PUT /api/v1/shopping/checked", a.gated(http.HandlerFunc(a.setChecked)))
 	mux.Handle("DELETE /api/v1/shopping", a.gated(http.HandlerFunc(a.clearShopping)))
+	mux.Handle("POST /api/v1/import/url", a.gated(http.HandlerFunc(a.importURL)))
 	mux.Handle("POST /api/v1/auth/logout", a.gated(http.HandlerFunc(a.d.Auth.Logout)))
 }
 

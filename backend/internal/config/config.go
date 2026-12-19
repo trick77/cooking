@@ -51,6 +51,10 @@ type Config struct {
 
 	// OIDCGroup limits sign-in to members of that group; empty lets everyone in (BACKEND_OIDC_GROUP).
 	OIDCGroup string
+
+	// ChatModel is the language model id that reads recipe pages for the URL import (BACKEND_CHAT_MODEL); empty
+	// turns the import off.
+	ChatModel string
 }
 
 // Load reads the configuration through lookup (os.Getenv in production, a map in tests) and reports every fault at
@@ -64,6 +68,7 @@ func Load(lookup func(string) string) (Config, error) {
 		AuthMode:         r.String("BACKEND_AUTH_MODE", ""),
 		SessionTTL:       r.Duration("BACKEND_SESSION_TTL", 30*24*time.Hour),
 		OIDCGroup:        r.String("BACKEND_OIDC_GROUP", ""),
+		ChatModel:        r.String("BACKEND_CHAT_MODEL", ""),
 		SessionSecret:    r.String("BACKEND_SESSION_SECRET", ""),
 		OIDCIssuer:       r.String("BACKEND_OIDC_ISSUER", ""),
 		OIDCClientID:     r.String("BACKEND_OIDC_CLIENT_ID", ""),

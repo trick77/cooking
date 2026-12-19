@@ -160,6 +160,25 @@ func TestLoad_devNeedsLoopback(t *testing.T) {
 	}
 }
 
+func TestLoad_chatModel(t *testing.T) {
+	env := oidcEnv()
+	cfg, err := load(t, env)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.ChatModel != "" {
+		t.Errorf("ChatModel = %q, want empty (the import is off)", cfg.ChatModel)
+	}
+	env["BACKEND_CHAT_MODEL"] = " x "
+	cfg, err = load(t, env)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.ChatModel != "x" {
+		t.Errorf("ChatModel = %q, want x", cfg.ChatModel)
+	}
+}
+
 func TestLoad_oidcRequiresSettings(t *testing.T) {
 	for _, key := range []string{
 		"BACKEND_SESSION_SECRET",
