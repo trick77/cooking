@@ -69,7 +69,8 @@ export function setShoppingChecked(
   );
 }
 
-// clearShopping drops all checked items (DELETE /shopping).
+// clearShopping empties the whole list: recipes, own entries and their marks
+// (DELETE /shopping).
 export function clearShopping(): Promise<Shopping> {
   return requestJSON<Shopping>(
     `${API_BASE}/shopping`,

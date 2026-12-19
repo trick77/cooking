@@ -2,13 +2,32 @@
 // navigation between pages and the theme switch in the "Mehr" sheet.
 // The API is stubbed on a URL predicate; there is no backend in tests.
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 
 import { App } from "./App";
 
 function respond(body: unknown): Promise<Response> {
   return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
 }
+
+// Every /api/v1 path a mounted page may ask, answered per the contract in
+// api/types.ts (snake_case, `{ recipes: [] }`-style envelopes).
+const API: Record<string, unknown> = {
+  "GET /api/v1/home": { season: "winter", rows: [], recent: [] },
+  "GET /api/v1/home/surprise": { recipe: null },
+  "GET /api/v1/recipes": { recipes: [] },
+  "GET /api/v1/tags": { tags: [] },
+  "GET /api/v1/cuisines": { cuisines: [] },
+  "GET /api/v1/collections": {
+    collections: [{ id: 1, name: "Gäste", count: 2 }],
+  },
+  "GET /api/v1/shopping": { recipes: [], sections: [] },
+};
+
+// Unknown API calls are a stub gap: they must fail the test (see the afterEach)
+// instead of being answered with `{}`, which crashes the pages on missing
+// fields far away from the cause.
+const unexpected: string[] = [];
 
 // desktop = the sidebar layout (>= 768 px); false is the phone tab bar.
 function stubBackend(options: { desktop?: boolean; name?: string } = {}) {
@@ -25,29 +44,32 @@ function stubBackend(options: { desktop?: boolean; name?: string } = {}) {
   }));
   vi.stubGlobal(
     "fetch",
-    vi.fn((input: string | URL | Request) => {
-      const url = String(input);
-      if (url.includes("/api/v1/me")) {
-        return respond(
-          name === undefined
+    vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input), window.location.origin);
+      const key = `${(init?.method ?? "GET").toUpperCase()} ${url.pathname}`;
+      const body =
+        key === "GET /api/v1/me"
+          ? name === undefined
             ? { authenticated: false, import: false }
-            : { authenticated: true, name, import: true },
-        );
+            : { authenticated: true, name, import: true }
+          : API[key];
+      if (body === undefined) {
+        unexpected.push(`${key}${url.search}`);
+        throw new Error(`unexpected API call: ${key}${url.search}`);
       }
-      if (url.includes("/api/v1/collections")) {
-        return respond({ collections: [{ id: 1, name: "Gäste", count: 2 }] });
-      }
-      return respond({});
+      return respond(body);
     }),
   );
 }
 
 beforeEach(() => {
+  unexpected.length = 0;
   window.localStorage.clear();
   window.history.pushState({}, "", "/");
 });
 
 afterEach(() => {
+  expect(unexpected).toEqual([]);
   vi.unstubAllGlobals();
   document.documentElement.removeAttribute("data-theme");
   document
@@ -60,14 +82,19 @@ test("guest sees the four tabs with lock badges and Anmelden", async () => {
   const { container } = render(<App />);
 
   expect(
-    await screen.findByRole("heading", { level: 1, name: "Heute" }),
+    await screen.findByRole("heading", {
+      level: 1,
+      name: "Was kochen wir heute?",
+    }),
   ).toBeInTheDocument();
   for (const label of ["Heute", "Rezepte", "Hinzufügen", "Einkauf"]) {
     expect(screen.getAllByText(label).length).toBeGreaterThan(0);
   }
   // Guests are locked out of Hinzufügen and Einkauf: exactly two badges.
   expect(container.querySelectorAll(".slock, .tlock")).toHaveLength(2);
-  expect(await screen.findByText("Anmelden")).toBeInTheDocument();
+  // The sidebar's account entry reads "Anmelden".
+  const sidebar = container.querySelector<HTMLElement>(".sidebar")!;
+  expect(await within(sidebar).findByText("Anmelden")).toBeInTheDocument();
   expect(document.documentElement).toHaveAttribute("data-theme", "light");
 });
 
@@ -84,7 +111,10 @@ test("the phone tab bar shows the four tabs with lock badges", async () => {
   for (const label of ["Heute", "Rezepte", "Hinzufügen", "Einkauf"]) {
     expect(tabbar!).toHaveTextContent(label);
   }
-  await screen.findByRole("heading", { level: 1, name: "Heute" });
+  await screen.findByRole("heading", {
+    level: 1,
+    name: "Was kochen wir heute?",
+  });
 });
 
 test("logged in: the name shows and the locks are gone", async () => {
@@ -101,7 +131,10 @@ test("navigating via a tab changes the page", async () => {
   render(<App />);
 
   expect(
-    await screen.findByRole("heading", { level: 1, name: "Heute" }),
+    await screen.findByRole("heading", {
+      level: 1,
+      name: "Was kochen wir heute?",
+    }),
   ).toBeInTheDocument();
 
   fireEvent.click(screen.getByText("Rezepte"));
@@ -110,9 +143,10 @@ test("navigating via a tab changes the page", async () => {
   ).toBeInTheDocument();
   expect(window.location.pathname).toBe("/rezepte");
 
+  // Guests get the locked screen on the shopping tab.
   fireEvent.click(screen.getByText("Einkauf"));
   expect(
-    screen.getByRole("heading", { level: 1, name: "Einkauf" }),
+    screen.getByRole("heading", { level: 1, name: "Einkaufsliste" }),
   ).toBeInTheDocument();
   expect(window.location.pathname).toBe("/einkauf");
 });
@@ -123,11 +157,12 @@ test("the Mehr sheet switches the theme and persists it", async () => {
   meta.setAttribute("name", "theme-color");
   document.head.appendChild(meta);
 
-  const { unmount } = render(<App />);
-  expect(await screen.findByText("Anmelden")).toBeInTheDocument();
+  const { container, unmount } = render(<App />);
+  const sidebar = container.querySelector<HTMLElement>(".sidebar")!;
+  expect(await within(sidebar).findByText("Anmelden")).toBeInTheDocument();
 
   // The sidebar's account entry opens the "Mehr" sheet.
-  fireEvent.click(screen.getByText("Anmelden"));
+  fireEvent.click(within(sidebar).getByText("Anmelden"));
   expect(screen.getByRole("dialog")).toBeInTheDocument();
 
   fireEvent.click(screen.getByText("Dunkel"));
@@ -138,6 +173,9 @@ test("the Mehr sheet switches the theme and persists it", async () => {
   // A fresh mount reads the persisted mode.
   unmount();
   render(<App />);
-  await screen.findByRole("heading", { level: 1, name: "Heute" });
+  await screen.findByRole("heading", {
+    level: 1,
+    name: "Was kochen wir heute?",
+  });
   expect(document.documentElement).toHaveAttribute("data-theme", "dark");
 });
