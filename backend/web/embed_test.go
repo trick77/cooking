@@ -188,6 +188,16 @@ func TestOG_titleWithDollars(t *testing.T) {
 	}
 }
 
+// TestHandler_cookQuery: the shell routes match on the path only — the cook
+// route's servings query (?p=8) must still get the shell.
+func TestHandler_cookQuery(t *testing.T) {
+	h := Handler(built, lookupFor(Recipe{}, true))
+	rec := serve(h, "/rezepte/5/kochen?p=8")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<title>Cooking</title>") {
+		t.Errorf("/rezepte/5/kochen?p=8 = %d, want the shell", rec.Code)
+	}
+}
+
 func TestHandler_unknownRouteIs404(t *testing.T) {
 	h := Handler(built, lookupFor(Recipe{}, true))
 	if rec := serve(h, "/foo"); rec.Code != http.StatusNotFound {
