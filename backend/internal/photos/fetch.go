@@ -78,6 +78,17 @@ func (f *Fetcher) Fetch(ctx context.Context, rawURL string) ([]byte, error) {
 	return data, nil
 }
 
+// Size downloads url like Fetch and returns the image's width and height in pixels; ErrUnsupported for what Save
+// would refuse.
+func (f *Fetcher) Size(ctx context.Context, rawURL string) (width, height int, err error) {
+	data, err := f.Fetch(ctx, rawURL)
+	if err != nil {
+		return 0, 0, err
+	}
+	cfg, err := decodeConfig(data)
+	return cfg.Width, cfg.Height, err
+}
+
 // defaultClient is the guarded client NewFetcher(nil) uses.
 func defaultClient() *http.Client {
 	return &http.Client{

@@ -26,6 +26,10 @@ type page struct {
 	text string
 	// images are the photo candidates from the page itself, absolute http(s) URLs, page order, de-duplicated.
 	images []string
+	// title is the JSON-LD recipe's own name, as the page has it (untranslated); empty without one.
+	title string
+	// larger maps an image to its bigger variant in one of the page's srcsets (largerImages).
+	larger map[string]string
 }
 
 // extract reads one recipe page against its own URL: the schema.org Recipe from its JSON-LD (a top-level object or
@@ -50,9 +54,13 @@ func extract(base *url.URL, doc []byte) page {
 			p.jsonLD = raw
 		}
 		imageURLs(recipe["image"], &candidates)
+		if name, ok := recipe["name"].(string); ok {
+			p.title = strings.TrimSpace(html.UnescapeString(name))
+		}
 	}
 	candidates = append(candidates, ogImages(doc)...)
 	p.images = resolveImages(base, candidates)
+	p.larger = largerImages(base, doc)
 	if len(p.jsonLD) == 0 {
 		p.text = readableText(doc)
 	}
@@ -178,12 +186,7 @@ func imageURLs(v any, out *[]string) {
 func ogImages(doc []byte) []string {
 	var out []string
 	for _, tag := range metaRE.FindAll(doc, -1) {
-		attrs := map[string]string{}
-		for _, kv := range attrRE.FindAllSubmatch(tag, -1) {
-			key := strings.ToLower(string(kv[1]))
-			val := html.UnescapeString(strings.Trim(string(kv[2]), `"'`))
-			attrs[key] = val
-		}
+		attrs := tagAttrs(tag)
 		if strings.ToLower(attrs["property"]) == "og:image" || strings.ToLower(attrs["name"]) == "og:image" {
 			if v := attrs["content"]; v != "" {
 				out = append(out, v)
@@ -199,16 +202,8 @@ func resolveImages(base *url.URL, candidates []string) []string {
 	out := make([]string, 0, maxImages)
 	seen := map[string]bool{}
 	for _, c := range candidates {
-		u, err := url.Parse(strings.TrimSpace(c))
-		if err != nil {
-			continue
-		}
-		abs := base.ResolveReference(u)
-		if abs.Host == "" || (abs.Scheme != "http" && abs.Scheme != "https") {
-			continue
-		}
-		s := abs.String()
-		if seen[s] {
+		s, ok := resolveImage(base, c)
+		if !ok || seen[s] {
 			continue
 		}
 		seen[s] = true

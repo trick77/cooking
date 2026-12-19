@@ -82,7 +82,7 @@ func newFixtureWithPage(t *testing.T, page []byte, contentType string) *fixture 
 	if err != nil {
 		t.Fatalf("llm.NewWithClient: %v", err)
 	}
-	f.svc = New(recipeSvc, client, localFetcher())
+	f.svc = New(recipeSvc, client, localFetcher(), nil)
 	return f
 }
 
@@ -109,7 +109,7 @@ func localFetcher() PageFetcher {
 // import runs one import against the fixture's page root.
 func (f *fixture) importPage(t *testing.T, path string) (Result, error) {
 	t.Helper()
-	return f.svc.Import(context.Background(), f.pageSrv.URL+path)
+	return f.svc.Import(context.Background(), f.pageSrv.URL+path, nil)
 }
 
 // requestText is everything the fake model received, for "did the page reach it" assertions.
@@ -330,7 +330,7 @@ func TestImport_loadFailures(t *testing.T) {
 		t.Errorf("Import(404) = %v, want ErrLoad", err)
 	}
 	for _, raw := range []string{"", "nonsense", "ftp://example.com/x", "https://"} {
-		if _, err := f.svc.Import(context.Background(), raw); !errors.Is(err, ErrInvalidURL) {
+		if _, err := f.svc.Import(context.Background(), raw, nil); !errors.Is(err, ErrInvalidURL) {
 			t.Errorf("Import(%q) = %v, want ErrInvalidURL", raw, err)
 		}
 	}

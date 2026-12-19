@@ -72,6 +72,7 @@ func serve(log *slog.Logger) error {
 		return err
 	}
 	recipeSvc := recipes.New(db)
+	photoFetcher := photos.NewFetcher(nil)
 	// The URL import needs a chat model; without one it is off.
 	var importerSvc *importer.Service
 	if cfg.ChatModel != "" {
@@ -79,7 +80,7 @@ func serve(log *slog.Logger) error {
 		if err != nil {
 			return fmt.Errorf("BACKEND_CHAT_MODEL: %w", err)
 		}
-		importerSvc = importer.New(recipeSvc, client, nil)
+		importerSvc = importer.New(recipeSvc, client, nil, photoFetcher.Size)
 		log.Info("url import on", "model", cfg.ChatModel)
 	}
 	handler := httpapi.New(httpapi.Deps{
@@ -89,7 +90,7 @@ func serve(log *slog.Logger) error {
 		Shopping: shopping.New(db),
 		Auth:     signIn,
 		Photos:   photoStore,
-		Fetch:    photos.NewFetcher(nil),
+		Fetch:    photoFetcher,
 		Importer: importerSvc,
 		Now:      time.Now,
 	})

@@ -49,20 +49,30 @@ func NewWithClient(client *llmwire.Client, model string) (*Client, error) {
 	return &Client{client: client, model: model, profile: profile}, nil
 }
 
-// JSON runs one non-streaming chat call that must answer JSON matching schema and unmarshals the answer into out.
-// system and user are the two messages, name identifies the schema to the model. An empty answer or one that is no
-// JSON is an error, never a silent zero value.
-func (c *Client) JSON(ctx context.Context, system, user, name string, schema map[string]any, out any) error {
+// JSON runs one chat call that must answer JSON matching schema and unmarshals the answer into out. system and user
+// are the two messages, name identifies the schema to the model. onDelta (may be nil) gets each piece of the answer
+// as it is written, on the caller's goroutine; the reasoning before it is not reported. An empty answer or one that
+// is no JSON is an error, never a silent zero value.
+func (c *Client) JSON(ctx context.Context, system, user, name string, schema map[string]any, out any,
+	onDelta func(string)) error {
 	req := llmwire.ChatRequest{
-		Model:           c.model,
-		Messages:        []llmwire.Message{llmwire.System(system), llmwire.User(user)},
+		Model:    c.model,
+		Messages: []llmwire.Message{llmwire.System(system), llmwire.User(user)},
+		// The call transcribes, there is little to think about. Without a level the provider takes its own default,
+		// the deepest one on the model in use: an import took 36 s.
+		Reasoning:       llmwire.ReasoningMinimal(),
 		MaxAnswerTokens: ptr(maxAnswerTokens),
 		ResponseFormat:  llmwire.ResponseFormat{Kind: llmwire.FormatJSONSchema, Name: name, Schema: schema, Strict: true},
 	}
 	if t, ok := c.temperature(); ok {
 		req.Temperature = &t
 	}
-	resp, _, err := c.client.Chat(ctx, req)
+	stream, _, err := c.client.ChatStream(ctx, req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = stream.Close() }()
+	resp, err := stream.Collect(onDelta)
 	if err != nil {
 		return err
 	}

@@ -48,11 +48,16 @@ func TestJSON(t *testing.T) {
 	var out struct {
 		Title string `json:"title"`
 	}
-	if err := c.JSON(context.Background(), "system text", "user text", "draft", testSchema, &out); err != nil {
+	var written strings.Builder
+	if err := c.JSON(context.Background(), "system text", "user text", "draft", testSchema, &out,
+		func(delta string) { written.WriteString(delta) }); err != nil {
 		t.Fatalf("JSON: %v", err)
 	}
 	if out.Title != "Suppe" {
 		t.Errorf("answer = %+v, want the model's JSON", out)
+	}
+	if written.String() != `{"title":"Suppe"}` {
+		t.Errorf("deltas = %q, want the whole answer", written.String())
 	}
 
 	// The call carried the schema, the messages and a low temperature, and capped the answer (never max_tokens
@@ -70,6 +75,10 @@ func TestJSON(t *testing.T) {
 	if temp, ok := req.Body["temperature"].(float64); !ok || temp != lowTemperature {
 		t.Errorf("temperature = %v, want %v", req.Body["temperature"], lowTemperature)
 	}
+	// The thinking level is always sent: without one the provider picks its own, possibly the slowest.
+	if req.Body["reasoning_effort"] != "none" {
+		t.Errorf("reasoning_effort = %v, want the fake model's lowest level", req.Body["reasoning_effort"])
+	}
 	if cap, ok := req.MaxTokens(); !ok || cap < maxAnswerTokens {
 		t.Errorf("answer cap = %d (present %v), want at least %d", cap, ok, maxAnswerTokens)
 	}
@@ -84,13 +93,13 @@ func TestJSON_badAnswers(t *testing.T) {
 	for _, reply := range []string{"", "nope", `{"title":`} {
 		srv.SetReply(reply)
 		var out map[string]any
-		if err := c.JSON(context.Background(), "s", "u", "draft", testSchema, &out); err == nil {
+		if err := c.JSON(context.Background(), "s", "u", "draft", testSchema, &out, nil); err == nil {
 			t.Errorf("JSON(%q) = nil, want an error", reply)
 		}
 	}
 	srv.SetError(500, "boom")
 	var out map[string]any
-	if err := c.JSON(context.Background(), "s", "u", "draft", testSchema, &out); err == nil {
+	if err := c.JSON(context.Background(), "s", "u", "draft", testSchema, &out, nil); err == nil {
 		t.Error("JSON(failing endpoint) = nil, want an error")
 	}
 }
