@@ -41,6 +41,8 @@ services:
       traefik.http.routers.cooking.entrypoints: websecure
       traefik.http.routers.cooking.tls: "true"
       traefik.http.services.cooking.loadbalancer.server.port: "8080"
+      # Lets the host's ship-agent pull and restart this service.
+      ship.deploy: "true"
 
 networks:
   traefik:
