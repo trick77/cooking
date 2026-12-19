@@ -439,6 +439,7 @@ function stubImportStream() {
     send: (event: unknown) =>
       controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`)),
     close: () => controller.close(),
+    fail: () => controller.error(new TypeError("network error")),
   };
 }
 
@@ -531,6 +532,18 @@ test("a streamed error shows its message, a cut stream the fallback", async () =
   await startImport();
   cut.send({ progress: { stage: "read" } });
   cut.close();
+  expect(
+    await screen.findByText("Das Rezept konnte nicht importiert werden."),
+  ).toBeInTheDocument();
+});
+
+test("a lost connection shows the German fallback, not the browser's text", async () => {
+  const lost = stubImportStream();
+  renderPage();
+  await startImport();
+  lost.send({ progress: { stage: "read", title: "Red Cabbage" } });
+  await screen.findByText("«Red Cabbage»");
+  lost.fail();
   expect(
     await screen.findByText("Das Rezept konnte nicht importiert werden."),
   ).toBeInTheDocument();
