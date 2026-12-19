@@ -3,12 +3,13 @@ package importer
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/url"
 	"slices"
 	"testing"
 )
 
-// thumbPage is a page as migusto builds it: 300 px renditions of three crops in the recipe data, a 600 px og:image,
+// thumbPage is a page as migusto builds it: 300 px renditions of two crops in the recipe data, a 600 px og:image,
 // and one crop's large renditions in a srcset only.
 const thumbPage = `<html><head>
 <script type="application/ld+json">{"@type":"Recipe","name":"Filet","image":[
@@ -47,51 +48,95 @@ func TestImport_takesLargePhotos(t *testing.T) {
 }
 
 func TestPickPhotos(t *testing.T) {
+	const host = "https://x.example"
 	for _, tc := range []struct {
 		name   string
 		images []string
-		larger map[string]string
+		html   string
 		widths map[string]int
 		want   []string
 	}{
-		{"photos stay in order", []string{"a", "b"}, nil, map[string]int{"a": 1200, "b": 2000}, []string{"a", "b"}},
-		{"a thumbnail beside a photo goes", []string{"a", "b"}, nil, map[string]int{"a": 300, "b": 1200}, []string{"b"}},
-		{"only thumbnails: the biggest", []string{"a", "b"}, nil, map[string]int{"a": 300, "b": 600}, []string{"b"}},
-		{"two thumbnails of one photo", []string{"a", "b"}, map[string]string{"a": "L", "b": "L"},
-			map[string]int{"a": 300, "b": 400, "L": 1600}, []string{"L"}},
-		{"a photo is not swapped", []string{"a"}, map[string]string{"a": "L"}, map[string]int{"a": 1200, "L": 1600}, []string{"a"}},
-		{"a variant that does not load", []string{"a"}, map[string]string{"a": "L"}, map[string]int{"a": 300}, []string{"a"}},
-		{"nothing loads", []string{"a", "b"}, nil, nil, []string{"a", "b"}},
+		{"photos stay in order", []string{"/a.jpg", "/b.jpg"}, "",
+			map[string]int{"/a.jpg": 1200, "/b.jpg": 2000}, []string{"/a.jpg", "/b.jpg"}},
+		{"a thumbnail beside a photo goes", []string{"/a.jpg", "/b.jpg"}, "",
+			map[string]int{"/a.jpg": 800, "/b.jpg": 1200}, []string{"/b.jpg"}},
+		{"nothing large: the biggest", []string{"/a.jpg", "/b.jpg"}, "",
+			map[string]int{"/a.jpg": 300, "/b.jpg": 700}, []string{"/b.jpg"}},
+		{"only tiny ones: none", []string{"/a.jpg"}, "", map[string]int{"/a.jpg": 300}, nil},
+		{"nothing loads: the save tries again", []string{"/a.jpg", "/b.jpg"}, "", nil, []string{"/a.jpg", "/b.jpg"}},
+		{"an unmeasured photo outlives a thumbnail", []string{"/slow.jpg", "/b.jpg"}, "",
+			map[string]int{"/b.jpg": 300}, []string{"/slow.jpg"}},
+		{"a picture's formats are one image", []string{"/w-300/cake.jpg"},
+			`<picture><source type="image/webp" srcset="/w-640/cake.webp 640w, /w-1920/cake.webp 1920w">
+			 <img srcset="/w-640/cake.jpg 640w, /w-1920/cake.jpg 1920w"></picture>`,
+			map[string]int{"/w-300/cake.jpg": 300, "/w-1920/cake.webp": 1920, "/w-1920/cake.jpg": 1920},
+			[]string{"/w-1920/cake.webp"}},
+		{"hero and teaser with different widths", []string{"/cake-300x200.jpg"},
+			`<img srcset="/cake-640x427.jpg 640w"><img srcset="/cake-640x427.jpg 640w, /cake-1800x1200.jpg 1800w">`,
+			map[string]int{"/cake-300x200.jpg": 300, "/cake-1800x1200.jpg": 1800}, []string{"/cake-1800x1200.jpg"}},
+		{"another recipe's image of the same name", []string{"/recipes/123/main.jpg"},
+			`<img srcset="/recipes/456/main.jpg 1600w">`,
+			map[string]int{"/recipes/123/main.jpg": 800, "/recipes/456/main.jpg": 1600}, []string{"/recipes/123/main.jpg"}},
+		{"another query is another image", []string{"/i.php?id=1&w=700"}, `<img srcset="/i.php?id=2&amp;w=1600 1600w">`,
+			map[string]int{"/i.php?id=1&w=700": 700, "/i.php?id=2&w=1600": 1600}, []string{"/i.php?id=1&w=700"}},
+		{"the size in the query", []string{"/i.php?id=1&w=300"}, `<img srcset="/i.php?id=1&amp;w=1600 1600w">`,
+			map[string]int{"/i.php?id=1&w=300": 300, "/i.php?id=1&w=1600": 1600}, []string{"/i.php?id=1&w=1600"}},
+		{"one image once", []string{"/w-1200/cake.jpg", "/w-600/cake.jpg"}, `<img srcset="/w-1920/cake.webp 1920w">`,
+			map[string]int{"/w-1200/cake.jpg": 1200, "/w-600/cake.jpg": 600, "/w-1920/cake.webp": 1920},
+			[]string{"/w-1200/cake.jpg"}},
+		{"one image once, without a srcset", []string{"/w-1200/cake.jpg", "/w-1600/cake.jpg"}, "",
+			map[string]int{"/w-1200/cake.jpg": 1200, "/w-1600/cake.jpg": 1600}, []string{"/w-1200/cake.jpg"}},
+		{"the next variant when one does not load", []string{"/cake-300.jpg"},
+			`<img srcset="/cake-300.jpg 300w, /cake-1200.jpg 1200w, /cake-6000.jpg 6000w">`,
+			map[string]int{"/cake-300.jpg": 300, "/cake-1200.jpg": 1200}, []string{"/cake-1200.jpg"}},
 	} {
-		s := &Service{size: sizes(tc.widths)}
-		if got := s.pickPhotos(context.Background(), page{images: tc.images, larger: tc.larger}); !slices.Equal(got, tc.want) {
-			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			base, err := url.Parse(host)
+			if err != nil {
+				t.Fatal(err)
+			}
+			abs := func(paths []string) []string {
+				var out []string
+				for _, p := range paths {
+					out = append(out, host+p)
+				}
+				return out
+			}
+			widths := map[string]int{}
+			for p, w := range tc.widths {
+				widths[host+p] = w
+			}
+			s := &Service{size: sizes(widths), log: slog.New(slog.DiscardHandler)}
+			got := s.pickPhotos(context.Background(), page{images: abs(tc.images), sets: srcsets(base, []byte(tc.html))})
+			if want := abs(tc.want); !slices.Equal(got, want) {
+				t.Errorf("photos = %v, want %v", got, want)
+			}
+		})
 	}
 }
 
-func TestLargerImages(t *testing.T) {
+func TestSrcsets(t *testing.T) {
 	base, err := url.Parse("https://example.com/recipe")
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := largerImages(base, []byte(`
-<img srcset="/c/w_300,h_200/cake.jpg 300w, /c/w_900,h_600/cake.jpg 900w">
+	sets := srcsets(base, []byte(`
+<img srcset="/c/w_300,h_200/cake.jpg 300w, /c/w_900,h_600/cake.jpg 900w,/c/w_1700,h_900/cake.jpg 1700w">
 <source type="image/avif" srcset="/pie.avif 2000w">
-<img srcset="/1/photo.jpg 800w"><img srcset="/2/photo.jpg 800w">
 <img srcset="/x.jpg 2x">`))
-	for key, want := range map[string]string{
-		// The widest when none reaches the wanted size; a comma inside an address is no separator.
-		"https://example.com/c/w_300,h_200/cake.jpg": "https://example.com/c/w_900,h_600/cake.jpg",
-		"example.com/cake":                           "https://example.com/c/w_900,h_600/cake.jpg",
-		// One name, two images: no guess.
-		"example.com/photo":               "",
-		"https://example.com/1/photo.jpg": "https://example.com/1/photo.jpg",
-		"example.com/pie":                 "",
-		"example.com/x":                   "",
-	} {
-		if got[key] != want {
-			t.Errorf("larger[%s] = %q, want %q", key, got[key], want)
+	// The wanted size first, then downwards; a comma inside an address is no separator.
+	want := []string{
+		"https://example.com/c/w_1700,h_900/cake.jpg",
+		"https://example.com/c/w_900,h_600/cake.jpg",
+		"https://example.com/c/w_300,h_200/cake.jpg",
+	}
+	set := sets.find("https://example.com/c/w_150,h_100/cake.png", 150)
+	if set == nil || !slices.Equal(set.preferred(), want) {
+		t.Errorf("set = %+v, want %v", set, want)
+	}
+	for _, none := range []string{"https://example.com/pie.avif", "https://example.com/x.jpg"} {
+		if got := sets.find(none, 0); got != nil {
+			t.Errorf("find(%s) = %+v, want none", none, got)
 		}
 	}
 }

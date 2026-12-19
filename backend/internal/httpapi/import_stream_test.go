@@ -133,7 +133,7 @@ func TestImportStream_errorIsLogged(t *testing.T) {
 	d.Log = slog.New(slog.NewTextHandler(&logs, nil))
 	d.Importer = importer.New(d.Recipes, client, func(context.Context, string) ([]byte, string, error) {
 		return nil, "", errors.New("connection refused by test")
-	}, nil)
+	}, nil, d.Log)
 	f := &fixture{t: t, handler: New(d), recipes: d.Recipes, now: theNow}
 
 	rec := f.do(http.MethodPost, "/api/v1/import/url", importBody, true, acceptStream)

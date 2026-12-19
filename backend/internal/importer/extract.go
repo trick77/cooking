@@ -28,8 +28,8 @@ type page struct {
 	images []string
 	// title is the JSON-LD recipe's own name, as the page has it (untranslated); empty without one.
 	title string
-	// larger maps an image to its bigger variant in one of the page's srcsets (largerImages).
-	larger map[string]string
+	// sets are the renditions the page's srcsets list, by image.
+	sets imageSets
 }
 
 // extract reads one recipe page against its own URL: the schema.org Recipe from its JSON-LD (a top-level object or
@@ -60,7 +60,7 @@ func extract(base *url.URL, doc []byte) page {
 	}
 	candidates = append(candidates, ogImages(doc)...)
 	p.images = resolveImages(base, candidates)
-	p.larger = largerImages(base, doc)
+	p.sets = srcsets(base, doc)
 	if len(p.jsonLD) == 0 {
 		p.text = readableText(doc)
 	}

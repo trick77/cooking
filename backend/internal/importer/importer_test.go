@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -82,7 +83,7 @@ func newFixtureWithPage(t *testing.T, page []byte, contentType string) *fixture 
 	if err != nil {
 		t.Fatalf("llm.NewWithClient: %v", err)
 	}
-	f.svc = New(recipeSvc, client, localFetcher(), nil)
+	f.svc = New(recipeSvc, client, localFetcher(), nil, slog.New(slog.DiscardHandler))
 	return f
 }
 
