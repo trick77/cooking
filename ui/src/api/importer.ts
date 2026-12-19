@@ -47,7 +47,11 @@ export async function importURL(
   const decoder = new TextDecoder();
   let pending = "";
   for (;;) {
-    const { done, value } = await reader.read();
+    // A lost connection rejects with the browser's own English text.
+    const { done, value } = await reader.read().catch((error: unknown) => {
+      if (signal.aborted) throw error;
+      throw new ApiError(502, FALLBACK);
+    });
     if (done) break;
     pending += decoder.decode(value, { stream: true });
     const lines = pending.split("\n");
