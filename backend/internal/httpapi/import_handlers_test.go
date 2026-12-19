@@ -34,7 +34,7 @@ func newImportFixtureWith(t *testing.T, fetch importer.PageFetcher) (*fixture, *
 	if err != nil {
 		t.Fatalf("llm.NewWithClient: %v", err)
 	}
-	d.Importer = importer.New(d.Recipes, client, fetch, nil)
+	d.Importer = importer.New(d.Recipes, client, fetch, nil, d.Log)
 	return &fixture{t: t, handler: New(d), recipes: d.Recipes, now: theNow}, srv
 }
 

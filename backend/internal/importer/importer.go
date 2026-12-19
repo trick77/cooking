@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/url"
 	"strings"
 
@@ -51,15 +52,16 @@ type Service struct {
 	llm     *llm.Client
 	fetch   PageFetcher
 	size    PhotoSizer
+	log     *slog.Logger
 }
 
 // New returns an importer over the recipe service, one model client, a page fetcher (nil: NewPageFetcher()) and the
 // photo sizer that tells photos from thumbnails (nil: the page's images are taken as they are).
-func New(recipeSvc *recipes.Service, client *llm.Client, fetch PageFetcher, size PhotoSizer) *Service {
+func New(recipeSvc *recipes.Service, client *llm.Client, fetch PageFetcher, size PhotoSizer, log *slog.Logger) *Service {
 	if fetch == nil {
 		fetch = NewPageFetcher()
 	}
-	return &Service{recipes: recipeSvc, llm: client, fetch: fetch, size: size}
+	return &Service{recipes: recipeSvc, llm: client, fetch: fetch, size: size, log: log}
 }
 
 // NewPageFetcher is the default page fetcher: webfetch with its SSRF guard, raw HTML, at most maxPageBytes, and HTML

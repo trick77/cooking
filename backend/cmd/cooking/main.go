@@ -31,6 +31,9 @@ import (
 // shutdownTimeout lets in-flight requests finish on SIGTERM.
 const shutdownTimeout = 5 * time.Second
 
+// modelTimeout bounds one model call.
+const modelTimeout = 2 * time.Minute
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		// Only the listen address matters here: a container's HEALTHCHECK works with the auth env unset.
@@ -76,11 +79,16 @@ func serve(log *slog.Logger) error {
 	// The URL import needs a chat model; without one it is off.
 	var importerSvc *importer.Service
 	if cfg.ChatModel != "" {
-		client, err := llm.New(cfg.ChatModel, llmwire.Config{Logger: log, CallTimeout: 2 * time.Minute})
+		client, err := llm.New(cfg.ChatModel, llmwire.Config{
+			Logger: log, CallTimeout: modelTimeout,
+			// The answer is streamed for its progress only: an endpoint that sends nothing before it is complete may
+			// take the whole call for its headers.
+			HeaderTimeout: modelTimeout,
+		})
 		if err != nil {
 			return fmt.Errorf("BACKEND_CHAT_MODEL: %w", err)
 		}
-		importerSvc = importer.New(recipeSvc, client, nil, photoFetcher.Size)
+		importerSvc = importer.New(recipeSvc, client, nil, photoFetcher.Size, log)
 		log.Info("url import on", "model", cfg.ChatModel)
 	}
 	handler := httpapi.New(httpapi.Deps{
