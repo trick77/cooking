@@ -1,0 +1,108 @@
+// Package importer turns a recipe page's address into a German, metric draft: the page is fetched, its schema.org
+// recipe (or its readable text) goes to the language model once, and the draft comes back. Nothing is saved here —
+// the caller decides what to do with the draft.
+package importer
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+
+	"github.com/trick77/toolkit/webfetch"
+
+	"github.com/trick77/cooking/internal/llm"
+	"github.com/trick77/cooking/internal/recipes"
+)
+
+// PageFetcher fetches a recipe page's HTML. webfetch's default cannot reach loopback, so tests inject their own.
+type PageFetcher func(ctx context.Context, url string) ([]byte, error)
+
+// Result is what one import yields: the draft, or the recipe already holding the address, and the recipes that look
+// like the draft.
+type Result struct {
+	Draft       *recipes.RecipeInput `json:"draft,omitempty"`
+	DuplicateOf *recipes.Ref         `json:"duplicate_of,omitempty"`
+	Similar     []recipes.Ref        `json:"similar,omitempty"`
+}
+
+// The errors of one import. Their messages are the user-facing sentences (German, Swiss spelling, "du"); the HTTP
+// layer maps each to its status.
+var (
+	// ErrInvalidURL is an address that is no absolute http(s) URL.
+	ErrInvalidURL = errors.New("das ist keine gültige Adresse")
+	// ErrLoad is a page that could not be fetched or is no HTML.
+	ErrLoad = errors.New("die Seite liess sich nicht laden")
+	// ErrNoRecipe is a page the model found no recipe on, or one that yields no title or ingredients.
+	ErrNoRecipe = errors.New("auf dieser Seite habe ich kein Rezept gefunden")
+	// ErrRead is a page the model could not read: a failing call or an answer that is no draft.
+	ErrRead = errors.New("das Rezept liess sich nicht lesen. Bitte versuch es noch einmal")
+)
+
+// Service imports recipe pages.
+type Service struct {
+	recipes *recipes.Service
+	llm     *llm.Client
+	fetch   PageFetcher
+}
+
+// New returns an importer over the recipe service, one model client and a page fetcher (nil: NewPageFetcher()).
+func New(recipeSvc *recipes.Service, client *llm.Client, fetch PageFetcher) *Service {
+	if fetch == nil {
+		fetch = NewPageFetcher()
+	}
+	return &Service{recipes: recipeSvc, llm: client, fetch: fetch}
+}
+
+// NewPageFetcher is the default page fetcher: webfetch with its SSRF guard, raw HTML, at most maxPageBytes, and HTML
+// content only.
+func NewPageFetcher() PageFetcher {
+	return func(ctx context.Context, rawURL string) ([]byte, error) {
+		res, err := webfetch.FetchResult(ctx, rawURL, webfetch.Options{Raw: true, MaxBodyBytes: maxPageBytes})
+		if err != nil {
+			return nil, err
+		}
+		ct := strings.ToLower(strings.TrimSpace(strings.SplitN(res.ContentType, ";", 2)[0]))
+		if ct != "text/html" && ct != "application/xhtml+xml" {
+			return nil, fmt.Errorf("page content type %q is no html", ct)
+		}
+		return res.Body, nil
+	}
+}
+
+// Import turns the page at rawURL into a draft, or reports the recipe already holding that address (no page fetch
+// and no model call then). The draft's image_urls come from the page itself; its similar list is the collection's
+// recipes under the same normalised title. Nothing is written to the database.
+func (s *Service) Import(ctx context.Context, rawURL string) (Result, error) {
+	rawURL = strings.TrimSpace(rawURL)
+	u, err := url.Parse(rawURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return Result{}, ErrInvalidURL
+	}
+	ref, err := s.recipes.FindBySource(ctx, rawURL)
+	if err != nil {
+		return Result{}, err
+	}
+	if ref != nil {
+		return Result{DuplicateOf: ref}, nil
+	}
+	doc, err := s.fetch(ctx, rawURL)
+	if err != nil {
+		return Result{}, fmt.Errorf("%w: %w", ErrLoad, err)
+	}
+	p := extract(u, doc)
+	var d draft
+	if err := s.llm.JSON(ctx, systemPrompt, userPrompt(p), draftName, draftSchema, &d); err != nil {
+		return Result{}, fmt.Errorf("%w: %w", ErrRead, err)
+	}
+	in := d.input(rawURL, p.images)
+	if !d.IsRecipe || in.Title == "" || len(in.Ingredients) == 0 {
+		return Result{}, ErrNoRecipe
+	}
+	refs, err := s.recipes.Similar(ctx, in.Title, 0)
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{Draft: &in, Similar: refs}, nil
+}
