@@ -354,6 +354,7 @@ export function ShoppingPage(): ReactElement {
   return (
     <PageHeader
       title="Einkauf"
+      sub={total === 0 ? undefined : `${done} von ${total} erledigt`}
       right={
         <>
           {total === 0 ? null : (
@@ -367,21 +368,16 @@ export function ShoppingPage(): ReactElement {
       }
     >
       {total === 0 ? null : (
-        <>
-          <p className="sec-sub">
-            {done} von {total} erledigt
-          </p>
-          <div
-            className="progress"
-            role="progressbar"
-            aria-label="Erledigte Einträge"
-            aria-valuemin={0}
-            aria-valuemax={total}
-            aria-valuenow={done}
-          >
-            <i style={{ width: `${Math.round((done / total) * 100)}%` }} />
-          </div>
-        </>
+        <div
+          className="progress"
+          role="progressbar"
+          aria-label="Erledigte Einträge"
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={done}
+        >
+          <i style={{ width: `${Math.round((done / total) * 100)}%` }} />
+        </div>
       )}
       {list.recipes.length === 0 ? (
         main

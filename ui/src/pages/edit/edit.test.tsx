@@ -5,6 +5,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 
 import { AuthProvider } from "../../app/auth";
+import { Shell } from "../../app/Shell";
+import { ThemeProvider } from "../../app/theme";
 import { ToastProvider } from "../../app/toast";
 import type { Recipe, RecipeInput } from "../../api/types";
 import { EditPage } from "./index";
@@ -92,11 +94,15 @@ function stubBackend(handler: Handler, me: unknown = ME): ApiCall[] {
 
 function renderPage(id?: number) {
   return render(
-    <ToastProvider>
-      <AuthProvider>
-        <EditPage id={id} />
-      </AuthProvider>
-    </ToastProvider>,
+    <ThemeProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <Shell>
+            <EditPage id={id} />
+          </Shell>
+        </AuthProvider>
+      </ToastProvider>
+    </ThemeProvider>,
   );
 }
 
@@ -145,6 +151,29 @@ test("guests see the locked screen instead of the form", async () => {
   ).toBeInTheDocument();
   expect(screen.getByText(/braucht ein Konto/)).toBeInTheDocument();
   expect(screen.queryByLabelText("Titel")).not.toBeInTheDocument();
+});
+
+test("every tab page header carries the MoreButton", async () => {
+  stubBackend(() => undefined, { authenticated: true, import: false });
+  renderPage();
+
+  await screen.findByText("Von Hand");
+  fireEvent.click(screen.getByRole("button", { name: "Mehr" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog).toHaveTextContent("Zum Home-Bildschirm hinzufügen");
+});
+
+test("the locked screen's phone header carries the MoreButton too", async () => {
+  stubBackend(() => undefined, { authenticated: false, import: false });
+  const { container } = renderPage();
+
+  await screen.findByRole("heading", {
+    level: 1,
+    name: "Rezepte hinzufügen",
+  });
+  const topbar = container.querySelector(".topbar.only-phone");
+  expect(topbar).not.toBeNull();
+  expect(topbar).toHaveTextContent("Anmelden");
 });
 
 test("while the session loads only a spinner is shown", () => {

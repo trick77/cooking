@@ -18,6 +18,7 @@ import type { ImportResult, Photo, Recipe } from "../../api/types";
 import { useAuth } from "../../app/auth";
 import { Link, navigate, pathForRoute } from "../../app/routing";
 import type { Route } from "../../app/routing";
+import { MoreButton } from "../../app/Shell";
 import { useToast } from "../../app/toast";
 import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
@@ -94,11 +95,12 @@ function NewFlow({ canImport }: { canImport: boolean }): ReactElement {
 
   if (mode === "choose") {
     return (
-      <AddScreen
-        title="Rezepte hinzufügen"
-        sub="Wie kommt das Rezept zu dir?"
-        onBack={() => navigate({ name: "home" })}
-      >
+      <div className="screen add">
+        <header className="topbar">
+          <h1 className="h-screen">Hinzufügen</h1>
+          <MoreButton />
+        </header>
+        <p className="lead">Wie kommt das Rezept zu dir?</p>
         <div className="addopts">
           {canImport ? (
             <button
@@ -132,7 +134,7 @@ function NewFlow({ canImport }: { canImport: boolean }): ReactElement {
             <Icon name="next" size={20} />
           </button>
         </div>
-      </AddScreen>
+      </div>
     );
   }
 

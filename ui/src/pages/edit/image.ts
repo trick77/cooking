@@ -1,9 +1,36 @@
-// Photo handling for the form: fitWithin (pure) computes the target size and
+// The photo handling for the form: fileProblem (pure) refuses a file the
+// server would not take, fitWithin (pure) computes the target size and
 // downscalePhoto draws the file on a canvas and exports it as JPEG, so the
 // server never sees huge files and never sees HEIC.
 
 export const MAX_SIDE = 1600;
 export const JPEG_QUALITY = 0.85;
+
+// MAX_BYTES mirrors the server's upload limit (photos.MaxBytes): a bigger file
+// is refused before any work is done on it.
+export const MAX_BYTES = 10 << 20;
+
+// ACCEPTED_TYPES are the image types worth decoding: the three the server
+// keeps (JPEG, PNG, WebP) plus HEIC/HEIF, the iPhone's camera format, which
+// the canvas below re-encodes to JPEG. Anything else is refused up front.
+const ACCEPTED_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/heic",
+  "image/heif",
+]);
+
+// fileProblem returns the German message for a file the photo input refuses
+// (over MAX_BYTES or a format the server would not keep), and null when the
+// file may go on to the downscale.
+export function fileProblem(file: File): string | null {
+  if (file.size > MAX_BYTES) return "Das Foto ist zu gross (höchstens 10 MB).";
+  if (file.type !== "" && !ACCEPTED_TYPES.has(file.type)) {
+    return "Dieses Format geht nicht. Nimm ein JPEG, PNG oder WebP.";
+  }
+  return null;
+}
 
 export interface Size {
   width: number;

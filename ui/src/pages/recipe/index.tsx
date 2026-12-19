@@ -205,6 +205,9 @@ export function RecipePage({ id }: { id: number }) {
             <p className="eyebrow">{recipe.cuisine}</p>
           )}
           <h1 className="d-title">{recipe.title}</h1>
+          {recipe.description === "" ? null : (
+            <p className="d-desc">{recipe.description}</p>
+          )}
           {recipe.source_url === "" ? null : (
             <a
               className="src"
