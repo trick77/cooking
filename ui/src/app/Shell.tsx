@@ -9,11 +9,11 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type { ReactElement, ReactNode } from "react";
 
-import { listCollections } from "../api/collections";
 import type { Collection, Me } from "../api/types";
 import { Button } from "../components/Button";
 import { Icon } from "../components/Icon";
@@ -21,8 +21,9 @@ import type { IconName } from "../components/Icon";
 import { Sheet } from "../components/Sheet";
 import { Segmented } from "../components/Segmented";
 import { useAuth } from "./auth";
+import { useCollections } from "./collections";
 import { DESKTOP_QUERY, useMediaQuery, WIDE_QUERY } from "./media";
-import { Link, useRoute } from "./routing";
+import { historyKey, Link, NAVIGATE_EVENT, useRoute } from "./routing";
 import type { Route } from "./routing";
 import { useTheme } from "./theme";
 import type { ThemeMode } from "./theme";
@@ -360,26 +361,38 @@ export function Shell({ children }: { children: ReactNode }): ReactElement {
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const wide = useMediaQuery(WIDE_QUERY);
   const [moreView, setMoreView] = useState<"more" | "a2hs" | null>(null);
-  const [collections, setCollections] = useState<Collection[]>([]);
+  const { collections } = useCollections();
 
   const openMore = useCallback(() => setMoreView("more"), []);
   const closeMore = useCallback(() => setMoreView(null), []);
   const shellValue = useMemo(() => ({ openMore }), [openMore]);
 
+  // The view is the only scroll container: a page opened from a scrolled list
+  // starts at the top, while back/forward returns to where the reader was.
+  const view = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    if (!desktop || !wide) return;
-    let cancelled = false;
-    listCollections()
-      .then((cols) => {
-        if (!cancelled) setCollections(cols);
-      })
-      .catch(() => {
-        // Guests and offline: the sidebar simply shows no collections.
-      });
-    return () => {
-      cancelled = true;
+    const el = view.current;
+    if (el === null) return;
+    const positions = new Map<number, number>();
+    const remember = () => {
+      positions.set(historyKey(), el.scrollTop);
     };
-  }, [desktop, wide]);
+    const onNavigate = () => {
+      remember();
+      el.scrollTop = 0;
+    };
+    const onPop = () => {
+      el.scrollTop = positions.get(historyKey()) ?? 0;
+    };
+    el.addEventListener("scroll", remember, { passive: true });
+    window.addEventListener(NAVIGATE_EVENT, onNavigate);
+    window.addEventListener("popstate", onPop);
+    return () => {
+      el.removeEventListener("scroll", remember);
+      window.removeEventListener(NAVIGATE_EVENT, onNavigate);
+      window.removeEventListener("popstate", onPop);
+    };
+  }, []);
 
   const cook = route.name === "cook";
   const activeKey = ACTIVE_TAB[route.name];
@@ -398,7 +411,9 @@ export function Shell({ children }: { children: ReactNode }): ReactElement {
           />
         ) : null}
         <div className="main">
-          <main className="view">{children}</main>
+          <main className="view" ref={view}>
+            {children}
+          </main>
           {!desktop && !cook ? (
             <TabBar activeKey={activeKey} guest={guest} />
           ) : null}

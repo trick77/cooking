@@ -54,6 +54,10 @@ function Photo({ card }: { card: RecipeCardData }): ReactElement {
   );
 }
 
+// SeasonMark is the mock's season mark: an all-year recipe (no seasons) reads
+// "Immer", an out-of-season one keeps its season but dimmed (off). The season
+// is read from the date (the mark appears on every screen, not just the home
+// feed).
 function SeasonMark({
   seasons,
   badge,
@@ -62,11 +66,16 @@ function SeasonMark({
   badge?: string;
 }): ReactElement {
   const now = currentSeason();
-  const season = seasons.includes(now) ? now : (seasons[0] ?? now);
+  const allYear = seasons.length === 0;
+  const out = !allYear && !seasons.includes(now);
+  const season = seasons.includes(now) ? now : seasons[0];
+  const label = allYear ? "Immer" : seasonLabel(season);
   return (
-    <span className={`smark s-${season}`}>
-      <Icon name={SEASON_ICONS[season]} size={13} />
-      {badge ?? seasonLabel(season)}
+    <span
+      className={`smark${out ? " off" : ""} s-${allYear ? "immer" : season}`}
+    >
+      <Icon name={allYear ? "infinity" : SEASON_ICONS[season]} size={13} />
+      {badge ?? label}
     </span>
   );
 }
@@ -97,10 +106,12 @@ export function RecipeCard({
       <div className="card-body">
         <h3>{card.title}</h3>
         <div className="meta">
-          <span className="mi">
-            <Icon name="clock" size={13} />
-            {formatMinutes(card.total_min)}
-          </span>
+          {card.total_min > 0 ? (
+            <span className="mi">
+              <Icon name="clock" size={13} />
+              {formatMinutes(card.total_min)}
+            </span>
+          ) : null}
           <Stars value={card.rating} />
         </div>
         <div className="meta">

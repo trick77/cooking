@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 
-import { navigate } from "../../app/routing";
+import { backToRecipe } from "../../app/routing";
 import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
 import { Icon } from "../../components/Icon";
@@ -96,7 +96,9 @@ export function CookPage({ id }: { id: number }) {
 
   const chosen = servings ?? recipe.servings;
   const factor = recipe.servings > 0 ? chosen / recipe.servings : 1;
-  const endCooking = (): void => navigate({ name: "recipe", id });
+  // Leaving cook mode goes back to the recipe the reader came from; a cook
+  // link opened on its own lands on the recipe page instead of doing nothing.
+  const endCooking = (): void => backToRecipe(id);
 
   const toggleTimer = (): void => {
     const now = Date.now();

@@ -11,6 +11,7 @@ import {
 import { getRecipes } from "../../api/recipes";
 import type { Collection, RecipeCard } from "../../api/types";
 import { useAuth } from "../../app/auth";
+import { useCollections } from "../../app/collections";
 import { Link, navigate } from "../../app/routing";
 import { MoreButton } from "../../app/Shell";
 import { useToast } from "../../app/toast";
@@ -74,6 +75,7 @@ export function CollectionPage({ id }: { id: number }) {
   }, [id, reload]);
 
   const retry = useCallback(() => setReload((n) => n + 1), []);
+  const { reload: reloadCollections } = useCollections();
 
   const rename = useCallback(() => {
     const trimmed = name.trim();
@@ -86,6 +88,7 @@ export function CollectionPage({ id }: { id: number }) {
           prev === null ? prev : { ...prev, collection: updated },
         );
         setView(null);
+        reloadCollections();
         toast.show("Sammlung umbenannt");
       })
       .catch((cause: unknown) => {
@@ -94,7 +97,7 @@ export function CollectionPage({ id }: { id: number }) {
           message(cause, "Die Sammlung konnte nicht umbenannt werden."),
         );
       });
-  }, [id, name, saving, toast]);
+  }, [id, name, saving, toast, reloadCollections]);
 
   const remove = useCallback(() => {
     if (saving) return;
@@ -102,6 +105,7 @@ export function CollectionPage({ id }: { id: number }) {
     deleteCollection(id)
       .then(() => {
         setSaving(false);
+        reloadCollections();
         toast.show("Sammlung gelöscht");
         navigate({ name: "library", query: "" });
       })
@@ -111,7 +115,7 @@ export function CollectionPage({ id }: { id: number }) {
           message(cause, "Die Sammlung konnte nicht gelöscht werden."),
         );
       });
-  }, [id, saving, toast]);
+  }, [id, saving, toast, reloadCollections]);
 
   const close = useCallback(() => setView(null), []);
 

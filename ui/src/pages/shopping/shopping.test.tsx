@@ -3,6 +3,7 @@
 // clearing, the empty state and the login wall.
 
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -12,6 +13,7 @@ import {
 
 import type { Me, Shopping } from "../../api/types";
 import { AuthProvider } from "../../app/auth";
+import { CollectionsProvider } from "../../app/collections";
 import { Shell } from "../../app/Shell";
 import { ThemeProvider } from "../../app/theme";
 import { ToastProvider } from "../../app/toast";
@@ -35,6 +37,8 @@ interface Backend {
   shopping: Shopping;
   /** Return a failure for a request to make the server answer an error. */
   fail: (request: Recorded) => Failure | null;
+  /** Hold a request's answer back (the body is built now), to answer out of order. */
+  hold: (request: Recorded) => Promise<void> | null;
 }
 
 function respond(body: unknown, status = 200): Promise<Response> {
@@ -123,6 +127,7 @@ function stubBackend(initial: Shopping, me: Me = LOGGED_IN): Backend {
     me,
     shopping: clone(initial),
     fail: () => null,
+    hold: () => null,
   };
   vi.stubGlobal("matchMedia", (query: string) => ({
     media: query,
@@ -148,71 +153,79 @@ function stubBackend(initial: Shopping, me: Me = LOGGED_IN): Backend {
           : (JSON.parse(String(init.body)) as unknown);
       const request: Recorded = { method, path: url.pathname, body };
       backend.requests.push(request);
-      const failure = backend.fail(request);
-      if (failure !== null) {
-        return respond({ error: failure.error }, failure.status);
-      }
-      if (url.pathname === "/api/v1/me") return respond(backend.me);
-      if (url.pathname === "/api/v1/collections") return respond([]);
-      const { shopping } = backend;
-      if (url.pathname === "/api/v1/shopping") {
-        if (method === "GET") return respond(shopping);
-        if (method === "DELETE") {
-          backend.shopping = { recipes: [], sections: [] };
-          return respond(backend.shopping);
+      // The answer is built now (the body as of this request) and delivered
+      // when the test releases it: two ticks can then be answered backwards.
+      const answer = ((): Promise<Response> => {
+        const failure = backend.fail(request);
+        if (failure !== null) {
+          return respond({ error: failure.error }, failure.status);
         }
-      }
-      const recipe = /^\/api\/v1\/shopping\/recipes\/(\d+)$/.exec(url.pathname);
-      if (recipe !== null) {
-        const id = Number(recipe[1]);
-        if (method === "PUT") {
-          const servings = (body as { servings: number }).servings;
-          for (const entry of shopping.recipes) {
-            if (entry.id === id) entry.servings = servings;
+        if (url.pathname === "/api/v1/me") return respond(backend.me);
+        if (url.pathname === "/api/v1/collections") return respond([]);
+        const { shopping } = backend;
+        if (url.pathname === "/api/v1/shopping") {
+          if (method === "GET") return respond(shopping);
+          if (method === "DELETE") {
+            backend.shopping = { recipes: [], sections: [] };
+            return respond(backend.shopping);
           }
         }
-        if (method === "DELETE") {
-          shopping.recipes = shopping.recipes.filter((r) => r.id !== id);
-        }
-        return respond(shopping);
-      }
-      if (url.pathname === "/api/v1/shopping/items" && method === "POST") {
-        const name = (body as { name: string }).name;
-        let section = shopping.sections.find(
-          (s) => s.name === "Eigene Einträge",
+        const recipe = /^\/api\/v1\/shopping\/recipes\/(\d+)$/.exec(
+          url.pathname,
         );
-        if (section === undefined) {
-          section = { name: "Eigene Einträge", items: [] };
-          shopping.sections.push(section);
-        }
-        section.items.push({
-          key: `c:${section.items.length + 100}`,
-          name,
-          amount: null,
-          unit: "",
-          checked: false,
-          custom_id: section.items.length + 100,
-        });
-        return respond(shopping);
-      }
-      const item = /^\/api\/v1\/shopping\/items\/(\d+)$/.exec(url.pathname);
-      if (item !== null && method === "DELETE") {
-        const id = Number(item[1]);
-        for (const section of shopping.sections) {
-          section.items = section.items.filter((i) => i.custom_id !== id);
-        }
-        return respond(shopping);
-      }
-      if (url.pathname === "/api/v1/shopping/checked" && method === "PUT") {
-        const { key, checked } = body as { key: string; checked: boolean };
-        for (const section of shopping.sections) {
-          for (const entry of section.items) {
-            if (entry.key === key) entry.checked = checked;
+        if (recipe !== null) {
+          const id = Number(recipe[1]);
+          if (method === "PUT") {
+            const servings = (body as { servings: number }).servings;
+            for (const entry of shopping.recipes) {
+              if (entry.id === id) entry.servings = servings;
+            }
           }
+          if (method === "DELETE") {
+            shopping.recipes = shopping.recipes.filter((r) => r.id !== id);
+          }
+          return respond(shopping);
         }
-        return respond(shopping);
-      }
-      return Promise.reject(new Error(`unexpected request ${url.pathname}`));
+        if (url.pathname === "/api/v1/shopping/items" && method === "POST") {
+          const name = (body as { name: string }).name;
+          let section = shopping.sections.find(
+            (s) => s.name === "Eigene Einträge",
+          );
+          if (section === undefined) {
+            section = { name: "Eigene Einträge", items: [] };
+            shopping.sections.push(section);
+          }
+          section.items.push({
+            key: `c:${section.items.length + 100}`,
+            name,
+            amount: null,
+            unit: "",
+            checked: false,
+            custom_id: section.items.length + 100,
+          });
+          return respond(shopping);
+        }
+        const item = /^\/api\/v1\/shopping\/items\/(\d+)$/.exec(url.pathname);
+        if (item !== null && method === "DELETE") {
+          const id = Number(item[1]);
+          for (const section of shopping.sections) {
+            section.items = section.items.filter((i) => i.custom_id !== id);
+          }
+          return respond(shopping);
+        }
+        if (url.pathname === "/api/v1/shopping/checked" && method === "PUT") {
+          const { key, checked } = body as { key: string; checked: boolean };
+          for (const section of shopping.sections) {
+            for (const entry of section.items) {
+              if (entry.key === key) entry.checked = checked;
+            }
+          }
+          return respond(shopping);
+        }
+        return Promise.reject(new Error(`unexpected request ${url.pathname}`));
+      })();
+      const wait = backend.hold(request);
+      return wait === null ? answer : wait.then(() => answer);
     }),
   );
   return backend;
@@ -223,9 +236,11 @@ function renderPage() {
     <ThemeProvider>
       <ToastProvider>
         <AuthProvider>
-          <Shell>
-            <ShoppingPage />
-          </Shell>
+          <CollectionsProvider>
+            <Shell>
+              <ShoppingPage />
+            </Shell>
+          </CollectionsProvider>
         </AuthProvider>
       </ToastProvider>
     </ThemeProvider>,
@@ -570,5 +585,35 @@ test("a load error shows the message and an empty list", async () => {
 
   expect(await screen.findByText("Der Server hat frei")).toBeInTheDocument();
   expect(screen.getByText("Noch nichts auf der Liste")).toBeInTheDocument();
-  expect(backend.requests[0].path).toBe("/api/v1/me");
+  expect(backend.requests.map((call) => call.path)).toContain("/api/v1/me");
+});
+
+test("quick ticks: only the newest answer replaces the list", async () => {
+  const backend = stubBackend(fixture());
+  const releases: Array<() => void> = [];
+  backend.hold = (request) =>
+    request.path === "/api/v1/shopping/checked"
+      ? new Promise<void>((release) => {
+          releases.push(release);
+        })
+      : null;
+  renderPage();
+
+  // Two ticks on the same row: the second request is the newer one.
+  fireEvent.click(await screen.findByRole("checkbox", { name: /Zwiebeln/ }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /Zwiebeln/ }));
+  expect(releases).toHaveLength(2);
+
+  // The newer answer arrives first, the older one after it: the older must not
+  // overwrite the newer.
+  releases[1]();
+  await waitFor(() =>
+    expect(
+      screen.getByRole("checkbox", { name: /Zwiebeln/ }),
+    ).not.toBeChecked(),
+  );
+  await act(async () => {
+    releases[0]();
+  });
+  expect(screen.getByRole("checkbox", { name: /Zwiebeln/ })).not.toBeChecked();
 });

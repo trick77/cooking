@@ -5,10 +5,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 
 import { AuthProvider } from "../../app/auth";
+import { CollectionsProvider } from "../../app/collections";
 import { Shell } from "../../app/Shell";
 import { ThemeProvider } from "../../app/theme";
 import { ToastProvider } from "../../app/toast";
 import type { Recipe, RecipeInput } from "../../api/types";
+import { AMOUNT_PROBLEM } from "./amount";
 import { EditPage } from "./index";
 
 interface ApiCall {
@@ -97,9 +99,11 @@ function renderPage(id?: number) {
     <ThemeProvider>
       <ToastProvider>
         <AuthProvider>
-          <Shell>
-            <EditPage id={id} />
-          </Shell>
+          <CollectionsProvider>
+            <Shell>
+              <EditPage id={id} />
+            </Shell>
+          </CollectionsProvider>
         </AuthProvider>
       </ToastProvider>
     </ThemeProvider>,
@@ -655,7 +659,15 @@ test("a chosen photo is downscaled and uploaded after the save", async () => {
   expect(sent).toBeInstanceOf(File);
   expect((sent as File).name).toBe("kuchen.jpg");
   // The photo is uploaded after the recipe exists.
-  expect(calls[0].path).toBe("/api/v1/me");
+  const recipePost = calls.findIndex(
+    (call) => call.method === "POST" && call.path === "/api/v1/recipes",
+  );
+  const photoPost = calls.findIndex(
+    (call) =>
+      call.method === "POST" && call.path === "/api/v1/recipes/7/photos",
+  );
+  expect(recipePost).toBeGreaterThanOrEqual(0);
+  expect(photoPost).toBeGreaterThan(recipePost);
   expect(window.location.pathname).toBe("/rezepte/7");
 });
 
@@ -872,4 +884,351 @@ test("ingredient and step rows can be moved and removed", async () => {
 
   expect(screen.getAllByLabelText(/^Name der Zutat/)).toHaveLength(2);
   expect(screen.getAllByLabelText(/^Schritt \d+$/)).toHaveLength(1);
+});
+
+test("imported photos that fail on the server are counted in a notice", async () => {
+  // (#5) The answer carries photo_failures: the form says so and stays put.
+  const draft: RecipeInput = {
+    title: "Rotkohl",
+    description: "",
+    source_url: "https://example.com/rotkohl",
+    translated: true,
+    cuisine: "",
+    servings: 4,
+    prep_min: 0,
+    cook_min: 0,
+    total_min: 0,
+    seasons: [],
+    tags: [],
+    ingredients: [
+      { amount: 1, unit: "kg", name: "Rotkohl", note: "", section: "Vorrat" },
+    ],
+    steps: [],
+    image_urls: [
+      "https://img.example/1.jpg",
+      "https://img.example/2.jpg",
+      "https://img.example/3.jpg",
+    ],
+  };
+  const calls = stubBackend((call) => {
+    if (call.path === "/api/v1/import/url") return { body: { draft } };
+    if (call.method === "POST" && call.path === "/api/v1/recipes") {
+      return { body: { id: 8, photo_failures: 2 } };
+    }
+    return undefined;
+  });
+  renderPage();
+
+  fireEvent.click(await screen.findByText("Aus dem Web"));
+  fireEvent.change(screen.getByLabelText("Link zum Rezept"), {
+    target: { value: "https://example.com/rotkohl" },
+  });
+  fireEvent.click(screen.getByText("Rezept holen"));
+  fireEvent.click(await screen.findByText("Rezept speichern"));
+
+  expect(
+    await screen.findByText("2 von 3 Fotos liessen sich nicht laden."),
+  ).toBeInTheDocument();
+  expect(window.location.pathname).toBe("/neu");
+  // The recipe really was saved (the notice is not the save's error).
+  expect(
+    calls.some(
+      (call) => call.method === "POST" && call.path === "/api/v1/recipes",
+    ),
+  ).toBe(true);
+});
+
+test("a retry after a failed photo upload updates the recipe and re-uploads only the failed photo", async () => {
+  // (#11) The first save creates the recipe; the retry is an update of the same
+  // id and uploads the one photo that failed, not both again.
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+    () => ({ drawImage: vi.fn() }) as unknown as CanvasRenderingContext2D,
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(
+    (callback: BlobCallback) =>
+      callback(new Blob(["jpeg"], { type: "image/jpeg" })),
+  );
+  Object.assign(URL, {
+    createObjectURL: () => "blob:vorschau",
+    revokeObjectURL: () => undefined,
+  });
+  vi.stubGlobal(
+    "createImageBitmap",
+    vi.fn(() => Promise.resolve({ width: 100, height: 50, close: vi.fn() })),
+  );
+
+  let uploads = 0;
+  const calls = stubBackend((call) => {
+    if (call.method === "POST" && call.path === "/api/v1/recipes") {
+      return { body: { id: 7 } };
+    }
+    if (call.method === "PUT" && call.path === "/api/v1/recipes/7") {
+      return { body: { id: 7 } };
+    }
+    if (call.method === "POST" && call.path === "/api/v1/recipes/7/photos") {
+      uploads += 1;
+      return uploads === 1
+        ? { status: 400, body: { error: "Das Foto ist zu gross." } }
+        : { body: { id: 12 } };
+    }
+    return undefined;
+  });
+  renderPage();
+
+  fireEvent.click(await screen.findByText("Von Hand"));
+  fireEvent.change(screen.getByLabelText("Titel"), {
+    target: { value: "Kuchen" },
+  });
+  fireEvent.change(screen.getByLabelText("Foto auswählen"), {
+    target: {
+      files: [new File(["fake"], "kuchen.jpg", { type: "image/jpeg" })],
+    },
+  });
+  await screen.findByRole("img", { name: "Neues Foto" });
+  fireEvent.click(screen.getByText("Rezept speichern"));
+  await screen.findByText("Das Foto ist zu gross.");
+
+  // The form stays editable; the retry saves the changes against recipe 7.
+  fireEvent.change(screen.getByLabelText("Titel"), {
+    target: { value: "Kuchen mit Rahm" },
+  });
+  fireEvent.click(screen.getByText("Rezept speichern"));
+  await screen.findByText("Rezept gespeichert.");
+
+  const creates = calls.filter(
+    (call) => call.method === "POST" && call.path === "/api/v1/recipes",
+  );
+  const updates = calls.filter(
+    (call) => call.method === "PUT" && call.path === "/api/v1/recipes/7",
+  );
+  expect(creates).toHaveLength(1);
+  expect(updates).toHaveLength(1);
+  expect((updates[0].body as RecipeInput).title).toBe("Kuchen mit Rahm");
+  expect(
+    calls.filter(
+      (call) =>
+        call.method === "POST" && call.path === "/api/v1/recipes/7/photos",
+    ),
+  ).toHaveLength(2); // the failed one again, and no second upload of it in one go
+  expect(window.location.pathname).toBe("/rezepte/7");
+});
+
+test("Enter in a text field is prevented, the save button is not", async () => {
+  // (#18)
+  const calls = stubBackend((call) =>
+    call.method === "POST" && call.path === "/api/v1/recipes"
+      ? { body: { id: 7 } }
+      : undefined,
+  );
+  renderPage();
+
+  fireEvent.click(await screen.findByText("Von Hand"));
+  fireEvent.change(screen.getByLabelText("Titel"), {
+    target: { value: "Suppe" },
+  });
+  // fireEvent reports whether the default (the implicit submit) survived.
+  const wentThrough = fireEvent.keyDown(screen.getByLabelText("Titel"), {
+    key: "Enter",
+  });
+  expect(wentThrough).toBe(false);
+  expect(
+    calls.some(
+      (call) => call.method === "POST" && call.path === "/api/v1/recipes",
+    ),
+  ).toBe(false);
+
+  fireEvent.click(screen.getByText("Rezept speichern"));
+  await screen.findByText("Rezept gespeichert.");
+  expect(calls.filter((call) => call.path === "/api/v1/recipes")).toHaveLength(
+    1,
+  );
+});
+
+test("an unconfirmed tag is saved with the recipe", async () => {
+  // (#20)
+  const calls = stubBackend((call) =>
+    call.method === "POST" && call.path === "/api/v1/recipes"
+      ? { body: { id: 7 } }
+      : undefined,
+  );
+  renderPage();
+
+  fireEvent.click(await screen.findByText("Von Hand"));
+  fireEvent.change(screen.getByLabelText("Titel"), {
+    target: { value: "Suppe" },
+  });
+  fireEvent.change(screen.getByLabelText("Tag hinzufügen"), {
+    target: { value: "schnell" },
+  });
+  fireEvent.click(screen.getByText("Rezept speichern"));
+  await screen.findByText("Rezept gespeichert.");
+
+  const post = calls.find(
+    (call) => call.method === "POST" && call.path === "/api/v1/recipes",
+  );
+  expect((post?.body as RecipeInput).tags).toEqual(["schnell"]);
+});
+
+test("Trotzdem speichern sends the form's current state, not the captured one", async () => {
+  // (#19)
+  let posts = 0;
+  const calls = stubBackend((call) => {
+    if (call.method === "POST" && call.path.startsWith("/api/v1/recipes")) {
+      posts += 1;
+      if (posts === 1) {
+        return {
+          status: 409,
+          body: { similar: [{ id: 3, title: "Apfelwähe" }] },
+        };
+      }
+      return { body: { id: 7 } };
+    }
+    return undefined;
+  });
+  renderPage();
+
+  fireEvent.click(await screen.findByText("Von Hand"));
+  fireEvent.change(screen.getByLabelText("Titel"), {
+    target: { value: "Apfelwähe" },
+  });
+  fireEvent.click(screen.getByText("Rezept speichern"));
+  await screen.findByText("Ein Rezept mit diesem Titel gibt es schon:");
+
+  // The form stays editable: the forced save carries what is in it now.
+  fireEvent.change(screen.getByLabelText("Titel"), {
+    target: { value: "Apfelwähe mit Rahm" },
+  });
+  fireEvent.click(screen.getByText("Trotzdem speichern"));
+  await screen.findByText("Rezept gespeichert.");
+
+  const forced = calls.filter(
+    (call) => call.path === "/api/v1/recipes?force=1",
+  );
+  expect(forced).toHaveLength(1);
+  expect((forced[0].body as RecipeInput).title).toBe("Apfelwähe mit Rahm");
+});
+
+test("a blocked save focuses the problem and a failed one the notice", async () => {
+  // (#14)
+  stubBackend((call) =>
+    call.method === "POST" && call.path === "/api/v1/recipes"
+      ? { status: 409, body: { error: "Titel schon vergeben" } }
+      : undefined,
+  );
+  renderPage();
+
+  fireEvent.click(await screen.findByText("Von Hand"));
+  fireEvent.click(screen.getByText("Rezept speichern"));
+  await screen.findByText("Bitte gib einen Titel ein.");
+  expect(screen.getByLabelText("Titel")).toHaveFocus();
+
+  fireEvent.change(screen.getByLabelText("Titel"), {
+    target: { value: "Suppe" },
+  });
+  fireEvent.click(screen.getByText("Rezept speichern"));
+  await screen.findByText("Titel schon vergeben");
+  // The notice carries the focus, so the keyboard reader lands on it.
+  expect(document.activeElement).toHaveTextContent("Titel schon vergeben");
+});
+
+test("a retry does not replay photo deletes that already happened", async () => {
+  // (#11) The delete runs once; the retry updates and re-uploads only the photo
+  // that failed.
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+    () => ({ drawImage: vi.fn() }) as unknown as CanvasRenderingContext2D,
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(
+    (callback: BlobCallback) =>
+      callback(new Blob(["jpeg"], { type: "image/jpeg" })),
+  );
+  Object.assign(URL, {
+    createObjectURL: () => "blob:vorschau",
+    revokeObjectURL: () => undefined,
+  });
+  vi.stubGlobal(
+    "createImageBitmap",
+    vi.fn(() => Promise.resolve({ width: 100, height: 50, close: vi.fn() })),
+  );
+
+  let uploads = 0;
+  const calls = stubBackend((call) => {
+    if (call.method === "GET" && call.path === "/api/v1/recipes/3") {
+      return { body: RECIPE };
+    }
+    if (call.method === "PUT" && call.path === "/api/v1/recipes/3") {
+      return { body: RECIPE };
+    }
+    if (
+      call.method === "DELETE" &&
+      call.path === "/api/v1/recipes/3/photos/11"
+    ) {
+      return { status: 204 };
+    }
+    if (call.method === "POST" && call.path === "/api/v1/recipes/3/photos") {
+      uploads += 1;
+      return uploads === 1
+        ? { status: 400, body: { error: "Das Foto ist zu gross." } }
+        : { body: { id: 12 } };
+    }
+    return undefined;
+  });
+  renderPage(3);
+
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Vorhandenes Foto entfernen" }),
+  );
+  fireEvent.change(screen.getByLabelText("Foto auswählen"), {
+    target: {
+      files: [new File(["fake"], "neu.jpg", { type: "image/jpeg" })],
+    },
+  });
+  await screen.findByRole("img", { name: "Neues Foto" });
+  fireEvent.click(screen.getByText("Änderungen speichern"));
+  await screen.findByText("Das Foto ist zu gross.");
+
+  fireEvent.click(screen.getByText("Änderungen speichern"));
+  await screen.findByText("Änderungen gespeichert.");
+
+  expect(
+    calls.filter(
+      (call) =>
+        call.method === "DELETE" && call.path === "/api/v1/recipes/3/photos/11",
+    ),
+  ).toHaveLength(1);
+  expect(
+    calls.filter(
+      (call) =>
+        call.method === "POST" && call.path === "/api/v1/recipes/3/photos",
+    ),
+  ).toHaveLength(2);
+});
+
+test("an unparsable amount blocks the save and says so inline", async () => {
+  // (#21)
+  const calls = stubBackend((call) =>
+    call.method === "POST" && call.path === "/api/v1/recipes"
+      ? { body: { id: 7 } }
+      : undefined,
+  );
+  renderPage();
+
+  fireEvent.click(await screen.findByText("Von Hand"));
+  fireEvent.change(screen.getByLabelText("Titel"), {
+    target: { value: "Suppe" },
+  });
+  fireEvent.change(screen.getByLabelText("Menge der Zutat 1"), {
+    target: { value: "ca. 200" },
+  });
+  expect(await screen.findByText(AMOUNT_PROBLEM)).toBeInTheDocument();
+  fireEvent.click(screen.getByText("Rezept speichern"));
+  expect(calls.some((call) => call.method === "POST")).toBe(false);
+  expect(screen.getByLabelText("Menge der Zutat 1")).toHaveFocus();
+
+  // Parsed again: the hint goes and the save goes through.
+  fireEvent.change(screen.getByLabelText("Menge der Zutat 1"), {
+    target: { value: "200" },
+  });
+  expect(screen.queryByText(AMOUNT_PROBLEM)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText("Rezept speichern"));
+  await screen.findByText("Rezept gespeichert.");
 });

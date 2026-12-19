@@ -9,6 +9,7 @@ import type {
   RecipeCard,
   RecipeInput,
   RecipeQuery,
+  SaveResult,
 } from "./types";
 
 // getHome is the "Heute" feed.
@@ -61,9 +62,9 @@ export function getRecipe(id: number): Promise<Recipe> {
 export function createRecipe(
   input: RecipeInput,
   options?: { force?: boolean },
-): Promise<Recipe> {
+): Promise<SaveResult> {
   const qs = options?.force ? "?force=1" : "";
-  return requestJSON<Recipe>(
+  return requestJSON<SaveResult>(
     `${API_BASE}/recipes${qs}`,
     "Das Rezept konnte nicht gespeichert werden.",
     {
@@ -73,8 +74,11 @@ export function createRecipe(
   );
 }
 
-export function updateRecipe(id: number, input: RecipeInput): Promise<Recipe> {
-  return requestJSON<Recipe>(
+export function updateRecipe(
+  id: number,
+  input: RecipeInput,
+): Promise<SaveResult> {
+  return requestJSON<SaveResult>(
     `${API_BASE}/recipes/${id}`,
     "Das Rezept konnte nicht gespeichert werden.",
     {

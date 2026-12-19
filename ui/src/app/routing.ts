@@ -99,6 +99,67 @@ export function pathForRoute(route: Route): string {
   }
 }
 
+// NAVIGATE_EVENT wakes useRoute up after a navigation of ours. A browser
+// back/forward arrives as popstate instead, so the two are told apart: the
+// scroll handling resets on a navigation and restores on popstate.
+export const NAVIGATE_EVENT = "cooking:navigate";
+
+// HistoryState is what a pushed entry carries: its key (the scroll positions
+// live by it) and the mark that the app, not the browser, made the entry.
+interface HistoryState {
+  app?: boolean;
+  key?: number;
+}
+
+let entryKey = 0;
+// pushedFrom is the path the current entry was pushed from: the entry behind
+// the one showing now, when the app made it.
+let pushedFrom: string | null = null;
+
+// historyKey is the current entry's key (0 for an entry the browser made).
+export function historyKey(): number {
+  return (window.history.state as HistoryState | null)?.key ?? 0;
+}
+
+// hasInAppHistory reports whether the app pushed the entry now showing: a
+// directly opened link has nothing of ours behind it to go back to.
+export function hasInAppHistory(): boolean {
+  return (window.history.state as HistoryState | null)?.app === true;
+}
+
+// replaceRoute swaps the current history entry for the route: after a save the
+// form's entry must not stay behind in the back button.
+export function replaceRoute(route: Route): void {
+  window.history.replaceState(
+    { app: true, key: historyKey() } satisfies HistoryState,
+    "",
+    pathForRoute(route),
+  );
+  window.dispatchEvent(new Event(NAVIGATE_EVENT));
+}
+
+// backToRecipe leaves a screen that belongs to one recipe (cook mode, the edit
+// form): history.back() when the entry behind is that recipe, else this entry
+// becomes the recipe (a form opened by its URL still lands on its recipe).
+export function backToRecipe(id: number): void {
+  if (hasInAppHistory() && pushedFrom === `/rezepte/${id}`) {
+    window.history.back();
+    return;
+  }
+  replaceRoute({ name: "recipe", id });
+}
+
+// backToLibrary is a page's "Zurück" fallback: with no in-app history behind it
+// (a directly opened link) there is nothing to go back to, so it goes to the
+// library instead of doing nothing.
+export function backToLibrary(): void {
+  if (hasInAppHistory()) {
+    window.history.back();
+    return;
+  }
+  replaceRoute({ name: "library", query: "" });
+}
+
 // navigate pushes the route (same-page navigations keep their history entry)
 // and wakes useRoute up.
 export function navigate(route: Route): void {
@@ -113,9 +174,15 @@ export function navigate(route: Route): void {
       ? window.location.pathname + window.location.search
       : window.location.pathname;
   if (current !== path) {
-    window.history.pushState({}, "", path);
+    pushedFrom = window.location.pathname + window.location.search;
+    entryKey += 1;
+    window.history.pushState(
+      { app: true, key: entryKey } satisfies HistoryState,
+      "",
+      path,
+    );
   }
-  window.dispatchEvent(new PopStateEvent("popstate"));
+  window.dispatchEvent(new Event(NAVIGATE_EVENT));
 }
 
 // useRoute tracks the current route across navigate() and history back/forward.
@@ -124,7 +191,11 @@ export function useRoute(): Route {
   useEffect(() => {
     const update = () => setRoute(routeFromLocation());
     window.addEventListener("popstate", update);
-    return () => window.removeEventListener("popstate", update);
+    window.addEventListener(NAVIGATE_EVENT, update);
+    return () => {
+      window.removeEventListener("popstate", update);
+      window.removeEventListener(NAVIGATE_EVENT, update);
+    };
   }, []);
   return route;
 }

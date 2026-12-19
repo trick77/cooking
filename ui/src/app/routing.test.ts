@@ -1,6 +1,10 @@
 // Routing: path parsing/building round trip for every route, unknown -> home.
 
+import { vi } from "vitest";
+
 import {
+  backToLibrary,
+  backToRecipe,
   navigate,
   pathForRoute,
   routeFromPath,
@@ -117,4 +121,38 @@ test("ROUTE_PATTERNS lists the routes the app answers", () => {
   for (const route of sample) {
     expect(pathForRoute(route)).not.toBe("");
   }
+});
+
+test("backToLibrary backs out of an in-app entry, and replaces a direct link", () => {
+  const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+
+  // A directly opened link has nothing behind it: the library replaces it.
+  window.history.replaceState({}, "", "/rezepte/5");
+  backToLibrary();
+  expect(back).not.toHaveBeenCalled();
+  expect(window.location.pathname).toBe("/rezepte");
+
+  // An entry the app pushed has: back.
+  window.history.replaceState({}, "", "/");
+  navigate({ name: "recipe", id: 5 });
+  backToLibrary();
+  expect(back).toHaveBeenCalledTimes(1);
+  back.mockRestore();
+});
+
+test("backToRecipe goes back to its recipe, else lands on it", () => {
+  const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+
+  // Cook mode entered from the recipe: one entry back.
+  window.history.replaceState({}, "", "/rezepte/5");
+  navigate({ name: "cook", id: 5 });
+  backToRecipe(5);
+  expect(back).toHaveBeenCalledTimes(1);
+
+  // A cook link opened on its own: that entry becomes the recipe.
+  window.history.replaceState({}, "", "/rezepte/5/kochen");
+  backToRecipe(5);
+  expect(back).toHaveBeenCalledTimes(1);
+  expect(window.location.pathname).toBe("/rezepte/5");
+  back.mockRestore();
 });

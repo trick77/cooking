@@ -2,7 +2,7 @@
 // items grouped by department, ticking off, own entries, sharing as text and
 // clearing. Guests get the locked screen and no request goes out at all.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactElement } from "react";
 
 import { ApiError, AuthRequiredError } from "../../api/http";
@@ -173,6 +173,8 @@ export function ShoppingPage(): ReactElement {
   const { me, refresh } = useAuth();
   const { show } = useToast();
   const [shopping, setShopping] = useState<Shopping | null>(null);
+  // seq numbers the mutations: a late answer must not overwrite a newer one.
+  const seq = useRef(0);
   const [draft, setDraft] = useState("");
   const [confirming, setConfirming] = useState(false);
   const authed = me?.authenticated === true;
@@ -220,14 +222,24 @@ export function ShoppingPage(): ReactElement {
   );
 
   // mutate replaces the state with the answer; `optimistic` (the ticked list)
-  // is shown right away and rolled back when the call fails.
-  const mutate = (call: Promise<Shopping>, optimistic?: Shopping): void => {
-    const previous = list;
+  // is shown right away. Quick ticks race: only the newest answer may replace
+  // the list (request counter), and a failure rolls back only the one item it
+  // was about, never the whole stale snapshot.
+  const mutate = (
+    call: Promise<Shopping>,
+    optimistic?: Shopping,
+    revertItem?: (current: Shopping | null) => Shopping | null,
+  ): void => {
+    const mine = ++seq.current;
     if (optimistic !== undefined) setShopping(optimistic);
     call
-      .then((next) => setShopping(next))
+      .then((next) => {
+        if (mine === seq.current) setShopping(next);
+      })
       .catch((error: unknown) => {
-        if (optimistic !== undefined) setShopping(previous);
+        if (mine === seq.current && revertItem !== undefined) {
+          setShopping(revertItem);
+        }
         reportError(error, refresh, show);
       });
   };
@@ -236,6 +248,8 @@ export function ShoppingPage(): ReactElement {
     mutate(
       setShoppingChecked(item.key, !item.checked),
       withChecked(list, item.key, !item.checked),
+      (current) =>
+        current === null ? null : withChecked(current, item.key, item.checked),
     );
   };
 

@@ -6,6 +6,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type {
   ChangeEvent,
+  FormEvent,
   KeyboardEvent,
   ReactElement,
   ReactNode,
@@ -24,7 +25,7 @@ import type {
 import { Button } from "../../components/Button";
 import { Chip } from "../../components/Chip";
 import { Icon } from "../../components/Icon";
-import { parseAmount } from "./amount";
+import { amountProblem, AMOUNT_PROBLEM, parseAmount } from "./amount";
 import { downscalePhoto, fileProblem } from "./image";
 
 export const SEASONS: {
@@ -238,9 +239,10 @@ export interface RecipeFormProps {
   initial: Draft;
   saveLabel: string;
   saving: boolean;
-  onSave: (payload: SavePayload) => void;
+  /** onSave hands the payload up; force is "Trotzdem speichern" after a conflict. */
+  onSave: (payload: SavePayload, force: boolean) => void;
   onCancel: () => void;
-  /** Notices above the form: the import control step, conflicts, errors. */
+  /** Notices above the form: the import step, conflicts, errors. */
   notices?: ReactNode;
   /** Status line above the action bar, e.g. the photo upload progress. */
   status?: ReactNode;
@@ -274,6 +276,8 @@ export function RecipeForm({
   const [tagIdeas, setTagIdeas] = useState<string[]>([]);
   const [cuisines, setCuisines] = useState<string[]>([]);
   const fileInput = useRef<HTMLInputElement | null>(null);
+  const titleInput = useRef<HTMLInputElement | null>(null);
+  const amountInputs = useRef<(HTMLInputElement | null)[]>([]);
   const previews = useRef<string[]>([]);
   const photoKey = useRef(0);
   const deptId = useId();
@@ -445,25 +449,65 @@ export function RecipeForm({
     });
   };
 
-  const submit = () => {
+  // focusField scrolls the problem the save stopped on into view and gives it
+  // the keyboard: the sticky action bar is at the other end of the screen.
+  const focusField = (field: HTMLInputElement | null) => {
+    field?.scrollIntoView?.({ block: "center" });
+    field?.focus?.({ preventScroll: true });
+  };
+
+  // force says this save overrides a conflict: the notices' "Trotzdem speichern"
+  // submits the same form, named to be told apart from the save button.
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    const native = event.nativeEvent;
+    const forced =
+      native instanceof SubmitEvent &&
+      native.submitter?.getAttribute("name") === "force";
     if (draft.title.trim() === "") {
       setTitleError(true);
+      focusField(titleInput.current);
       return;
     }
     setTitleError(false);
+    // A typed but unconfirmed tag is part of the recipe like any other.
+    const pending = tagText.trim();
+    const tags =
+      pending === "" || draft.tags.includes(pending)
+        ? draft.tags
+        : [...draft.tags, pending];
+    // An amount that is neither empty nor a number stops the save, on the row
+    // that holds it.
+    const bad = draft.ingredients.findIndex(
+      (row) => amountProblem(row.amount) !== null,
+    );
+    if (bad >= 0) {
+      focusField(amountInputs.current[bad]);
+      return;
+    }
     const imageUrls = importImages.filter((url) => selected.includes(url));
-    onSave({
-      input: buildInput(draft, imageUrls),
-      newPhotos: photos,
-      removePhotoIds: removed,
-    });
+    onSave(
+      {
+        input: buildInput({ ...draft, tags }, imageUrls),
+        newPhotos: photos,
+        removePhotoIds: removed,
+      },
+      forced,
+    );
   };
 
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        submit();
+        submit(event);
+      }}
+      onKeyDown={(event) => {
+        // Enter saves only from the save button; a text field must not submit
+        // the whole form (the tag field has already claimed Enter for itself).
+        if (event.key !== "Enter" || event.defaultPrevented) return;
+        const el = event.target as HTMLElement | null;
+        if (el?.tagName === "TEXTAREA" || el?.tagName === "BUTTON") return;
+        event.preventDefault();
       }}
     >
       {notices}
@@ -554,10 +598,12 @@ export function RecipeForm({
           <label className="field">
             <span>Titel</span>
             <input
+              ref={titleInput}
               className="input"
               type="text"
               value={draft.title}
               placeholder="z. B. Grossmutters Apfelwähe"
+              aria-invalid={titleError}
               onChange={(event) => patch({ title: event.target.value })}
             />
           </label>
@@ -741,12 +787,20 @@ export function RecipeForm({
               <div className="irow" key={index}>
                 <div className="frow">
                   <input
-                    className="input"
+                    ref={(el) => {
+                      amountInputs.current[index] = el;
+                    }}
+                    className={
+                      amountProblem(row.amount) === null
+                        ? "input"
+                        : "input invalid"
+                    }
                     type="text"
                     inputMode="text"
                     value={row.amount}
                     placeholder="Menge"
                     aria-label={`Menge der Zutat ${index + 1}`}
+                    aria-invalid={amountProblem(row.amount) !== null}
                     onChange={(event) =>
                       updateIngredient(index, { amount: event.target.value })
                     }
@@ -795,6 +849,9 @@ export function RecipeForm({
                     }
                   />
                 </div>
+                {amountProblem(row.amount) === null ? null : (
+                  <p className="hint text-[var(--accent)]">{AMOUNT_PROBLEM}</p>
+                )}
                 <RowButtons
                   label={`Zutat ${index + 1}`}
                   first={index === 0}

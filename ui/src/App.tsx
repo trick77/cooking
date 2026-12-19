@@ -4,6 +4,7 @@
 import type { ReactElement } from "react";
 
 import { AuthProvider } from "./app/auth";
+import { CollectionsProvider } from "./app/collections";
 import { useRoute } from "./app/routing";
 import { Shell } from "./app/Shell";
 import { ThemeProvider } from "./app/theme";
@@ -43,9 +44,11 @@ export function App(): ReactElement {
     <ThemeProvider>
       <ToastProvider>
         <AuthProvider>
-          <Shell>
-            <RouteView />
-          </Shell>
+          <CollectionsProvider>
+            <Shell>
+              <RouteView />
+            </Shell>
+          </CollectionsProvider>
         </AuthProvider>
       </ToastProvider>
     </ThemeProvider>

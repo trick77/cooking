@@ -14,6 +14,7 @@ import type {
   Step,
 } from "../../api/types";
 import { AuthProvider } from "../../app/auth";
+import { CollectionsProvider } from "../../app/collections";
 import { ToastProvider } from "../../app/toast";
 
 export const ME_AUTH: Me = {
@@ -38,7 +39,9 @@ export interface ApiAnswer {
 export function renderPage(ui: ReactElement) {
   return render(
     <ToastProvider>
-      <AuthProvider>{ui}</AuthProvider>
+      <AuthProvider>
+        <CollectionsProvider>{ui}</CollectionsProvider>
+      </AuthProvider>
     </ToastProvider>,
   );
 }
