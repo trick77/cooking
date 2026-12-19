@@ -20,6 +20,13 @@ const fetchTimeout = 15 * time.Second
 // fetchRedirects is how many redirects a fetch follows before giving up.
 const fetchRedirects = 3
 
+// browserUA and acceptImages are the request headers a photo fetch carries: an ordinary desktop browser's, because
+// several image hosts hand a bot something that is not their picture.
+const (
+	browserUA    = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+	acceptImages = "image/jpeg,image/png,image/webp,image/*;q=0.5"
+)
+
 // Fetcher downloads photo candidates from the web.
 type Fetcher struct {
 	client *http.Client
@@ -46,7 +53,9 @@ func (f *Fetcher) Fetch(ctx context.Context, rawURL string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Accept", "image/*")
+	// Look like the browser the photo is for: several image hosts answer a bot's fetch with a placeholder or a 403.
+	req.Header.Set("User-Agent", browserUA)
+	req.Header.Set("Accept", acceptImages)
 	resp, err := f.client.Do(req) //nolint:gosec // the client dials through webfetch.GuardedControl and refuses non-public addresses
 	if err != nil {
 		return nil, err

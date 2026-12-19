@@ -1,6 +1,7 @@
 package importer
 
 import (
+	"math"
 	"strings"
 
 	"github.com/trick77/cooking/internal/recipes"
@@ -15,10 +16,10 @@ type draft struct {
 	Title       string            `json:"title"`
 	Description string            `json:"description"`
 	Cuisine     string            `json:"cuisine"`
-	Servings    int               `json:"servings"`
-	PrepMin     int               `json:"prep_min"`
-	CookMin     int               `json:"cook_min"`
-	TotalMin    int               `json:"total_min"`
+	Servings    float64           `json:"servings"`
+	PrepMin     float64           `json:"prep_min"`
+	CookMin     float64           `json:"cook_min"`
+	TotalMin    float64           `json:"total_min"`
 	Seasons     []string          `json:"seasons"`
 	Tags        []string          `json:"tags"`
 	Ingredients []draftIngredient `json:"ingredients"`
@@ -35,10 +36,11 @@ type draftIngredient struct {
 	Section string   `json:"section"`
 }
 
-// draftStep is one model-supplied step.
+// draftStep is one model-supplied step. The numbers are decoded as floats on purpose: a model answering 0.5 or
+// 8.0 must not fail the whole import over the decimal.
 type draftStep struct {
-	Text     string `json:"text"`
-	TimerMin *int   `json:"timer_min"`
+	Text     string   `json:"text"`
+	TimerMin *float64 `json:"timer_min"`
 }
 
 // draftSchema is the JSON schema the model answers against: every field spelled, nothing extra.
@@ -128,10 +130,6 @@ func (d draft) input(rawURL string, images []string) recipes.RecipeInput {
 		Description: strings.TrimSpace(d.Description),
 		SourceURL:   rawURL,
 		Cuisine:     strings.TrimSpace(d.Cuisine),
-		Servings:    d.Servings,
-		PrepMin:     d.PrepMin,
-		CookMin:     d.CookMin,
-		TotalMin:    d.TotalMin,
 		Translated:  d.Translated,
 		Seasons:     []string{},
 		Tags:        []string{},
@@ -139,12 +137,13 @@ func (d draft) input(rawURL string, images []string) recipes.RecipeInput {
 		Steps:       []recipes.Step{},
 		ImageURLs:   append([]string(nil), images...),
 	}
+	in.Servings = int(math.Round(d.Servings))
 	if in.Servings < 1 {
 		in.Servings = 1
 	}
-	in.PrepMin = max(in.PrepMin, 0)
-	in.CookMin = max(in.CookMin, 0)
-	in.TotalMin = max(in.TotalMin, 0)
+	in.PrepMin = max(int(math.Round(d.PrepMin)), 0)
+	in.CookMin = max(int(math.Round(d.CookMin)), 0)
+	in.TotalMin = max(int(math.Round(d.TotalMin)), 0)
 	for _, season := range d.Seasons {
 		season = strings.ToLower(strings.TrimSpace(season))
 		switch season {
@@ -174,7 +173,17 @@ func (d draft) input(rawURL string, images []string) recipes.RecipeInput {
 		if step.Text == "" {
 			continue
 		}
-		in.Steps = append(in.Steps, recipes.Step{Text: step.Text, TimerMin: step.TimerMin})
+		in.Steps = append(in.Steps, recipes.Step{Text: step.Text, TimerMin: timerMinutes(step.TimerMin)})
 	}
 	return in
+}
+
+// timerMinutes is the model's timer as whole minutes: a fraction rounds up to at least 1 (half a minute of waiting
+// is a minute of waiting), none or a non-positive one means "no timer".
+func timerMinutes(v *float64) *int {
+	if v == nil || *v <= 0 {
+		return nil
+	}
+	m := max(int(math.Ceil(*v)), 1)
+	return &m
 }

@@ -64,14 +64,15 @@ func TestReadableText(t *testing.T) {
 }
 
 func TestOGImages(t *testing.T) {
+	amp := "&" + "amp;" // spelled out: the entity must survive the source, the test asserts it is decoded
 	doc := []byte(`
-		<meta property="og:image" content="https://a.example/1.jpg">
+		<meta property="og:image" content="https://a.example/1.jpg?a=1` + amp + `b=2">
 		<meta content="https://a.example/2.jpg" property='og:image'>
 		<meta name="og:image" content="/3.jpg">
 		<meta property="og:title" content="Suppe">`)
 	got := ogImages(doc)
-	if len(got) != 3 || got[0] != "https://a.example/1.jpg" || got[1] != "https://a.example/2.jpg" || got[2] != "/3.jpg" {
-		t.Errorf("ogImages = %v, want the three images", got)
+	if len(got) != 3 || got[0] != "https://a.example/1.jpg?a=1&b=2" || got[1] != "https://a.example/2.jpg" || got[2] != "/3.jpg" {
+		t.Errorf("ogImages = %v, want the three images (entities decoded)", got)
 	}
 }
 

@@ -13,7 +13,7 @@ func (a *api) me(w http.ResponseWriter, r *http.Request) {
 		Name          string `json:"name,omitempty"`
 		Import        bool   `json:"import"`
 	}
-	claims, ok := a.d.Auth.Read(r)
+	claims, ok := a.d.Auth.Check(r)
 	if !ok {
 		httpx.WriteJSON(w, http.StatusOK, body{Import: a.d.ImportEnabled})
 		return

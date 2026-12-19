@@ -174,6 +174,20 @@ func TestOG_descriptionShortened(t *testing.T) {
 	}
 }
 
+func TestOG_titleWithDollars(t *testing.T) {
+	// A title with regexp replacement markers must reach the shell as itself: "$1" is a recipe's name, not a group.
+	title := `Suppe $1 $& $name`
+	h := Handler(built, lookupFor(Recipe{Title: title}, true))
+	body := serve(h, "/rezepte/5").Body.String()
+	if !strings.Contains(body, "<title>"+html.EscapeString(title)+titleSuffix+"</title>") {
+		t.Errorf("shell =\n%s\nwant the title untouched (escaped only)", body)
+	}
+	// The replacement must not have eaten the regexp groups.
+	if strings.Contains(body, "<title>Suppe  – Cooking") || strings.Contains(body, "<title>Suppe  ") {
+		t.Errorf("shell =\n%s\nwant no expanded replacement markers", body)
+	}
+}
+
 func TestHandler_unknownRouteIs404(t *testing.T) {
 	h := Handler(built, lookupFor(Recipe{}, true))
 	if rec := serve(h, "/foo"); rec.Code != http.StatusNotFound {

@@ -71,7 +71,7 @@ func (a *api) getRecipe(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	_, session := a.d.Auth.Read(r)
+	_, session := a.d.Auth.Check(r)
 	rec, err := a.d.Recipes.Get(r.Context(), id, session)
 	if err != nil {
 		a.fail(w, r, err)
@@ -111,12 +111,12 @@ func (a *api) createRecipe(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	a.addImages(r, rec.ID, in.ImageURLs)
+	failures := a.addImages(r, rec.ID, in.ImageURLs)
 	if rec, err = a.d.Recipes.Get(r.Context(), rec.ID, false); err != nil {
 		a.fail(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusCreated, rec)
+	httpx.WriteJSON(w, http.StatusCreated, recipeResponse{Recipe: rec, PhotoFailures: failures})
 }
 
 // updateRecipe answers PUT /api/v1/recipes/{id}: the recipe as it now reads. A source URL another recipe carries is
@@ -141,13 +141,13 @@ func (a *api) updateRecipe(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	a.addImages(r, id, in.ImageURLs)
+	failures := a.addImages(r, id, in.ImageURLs)
 	rec, err := a.d.Recipes.Get(r.Context(), id, false)
 	if err != nil {
 		a.fail(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, rec)
+	httpx.WriteJSON(w, http.StatusOK, recipeResponse{Recipe: rec, PhotoFailures: failures})
 }
 
 // deleteRecipe answers DELETE /api/v1/recipes/{id} (204) and takes the photo files with it.
@@ -241,30 +241,43 @@ func (a *api) deleteCooked(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// recipeResponse is a saved recipe plus what did not fit in it: how many of the image_urls failed to arrive (the
+// key is omitted when none did, so the plain recipe shape stays as it was).
+type recipeResponse struct {
+	recipes.Recipe
+	PhotoFailures int `json:"photo_failures,omitempty"`
+}
+
 // addImages downloads image_urls into photo rows: at most maxImages, in order, a failing one logged and skipped (it
-// never fails the save), a file that does not store rolls its row back.
-func (a *api) addImages(r *http.Request, recipeID int64, urls []string) {
+// never fails the save), a file that does not store rolls its row back. It answers how many did not arrive, so the
+// caller can tell the user instead of losing the photos silently.
+func (a *api) addImages(r *http.Request, recipeID int64, urls []string) int {
+	failures := 0
 	for i, raw := range urls {
 		if i == maxImages {
 			break
 		}
 		data, err := a.d.Fetch.Fetch(r.Context(), raw)
 		if err != nil {
+			failures++
 			a.d.Log.WarnContext(r.Context(), "image fetch skipped", "url", raw, "err", err)
 			continue
 		}
 		photoID, err := a.d.Recipes.AddPhoto(r.Context(), recipeID)
 		if err != nil {
+			failures++
 			a.d.Log.WarnContext(r.Context(), "image row skipped", "url", raw, "err", err)
 			continue
 		}
 		if err := a.d.Photos.Save(photoID, bytes.NewReader(data)); err != nil {
+			failures++
 			if delErr := a.d.Recipes.DeletePhoto(r.Context(), recipeID, photoID); delErr != nil {
 				a.d.Log.WarnContext(r.Context(), "image row rollback failed", "photo", photoID, "err", delErr)
 			}
 			a.d.Log.WarnContext(r.Context(), "image save skipped", "url", raw, "err", err)
 		}
 	}
+	return failures
 }
 
 // dropPhotos removes photo files whose rows are gone.

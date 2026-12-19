@@ -137,17 +137,18 @@ func imageURLs(v any, out *[]string) {
 	}
 }
 
-// ogImages is every og:image the page's <meta> tags name.
+// ogImages is every og:image the page's <meta> tags name (attribute values are HTML-unescaped: & in a URL is
+// an &, not the entity).
 func ogImages(doc []byte) []string {
 	var out []string
 	for _, tag := range metaRE.FindAll(doc, -1) {
 		attrs := map[string]string{}
 		for _, kv := range attrRE.FindAllSubmatch(tag, -1) {
 			key := strings.ToLower(string(kv[1]))
-			val := strings.Trim(string(kv[2]), `"'`)
+			val := html.UnescapeString(strings.Trim(string(kv[2]), `"'`))
 			attrs[key] = val
 		}
-		if name := strings.ToLower(attrs["property"]); name == "og:image" || strings.ToLower(attrs["name"]) == "og:image" {
+		if strings.ToLower(attrs["property"]) == "og:image" || strings.ToLower(attrs["name"]) == "og:image" {
 			if v := attrs["content"]; v != "" {
 				out = append(out, v)
 			}

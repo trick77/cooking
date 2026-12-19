@@ -126,6 +126,44 @@ func TestDevLogin_refusesExternalReturnTo(t *testing.T) {
 	}
 }
 
+func TestCheck(t *testing.T) {
+	// Without a configured group every session counts.
+	s := devService(t)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookieValue(login(s, "return_to=/"), sessionCookie)})
+	if _, ok := s.Check(req); !ok {
+		t.Error("Check(session) = false, want true without a group")
+	}
+	if _, ok := s.Check(httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)); ok {
+		t.Error("Check(guest) = true, want false")
+	}
+
+	// With one, a session outside the group is a guest here (while Read still sees it).
+	grouped, err := newService(quiet(), config.Config{
+		AuthMode: config.AuthDev, SessionTTL: time.Hour, OIDCGroup: "kitchen",
+	})
+	if err != nil {
+		t.Fatalf("newService: %v", err)
+	}
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: cookieValue(login(grouped, "return_to=/"), sessionCookie)})
+	if _, ok := grouped.Check(req); ok {
+		t.Error("Check(session without the group) = true, want false")
+	}
+	if _, ok := grouped.Read(req); !ok {
+		t.Error("Read = false, want the session itself to read back")
+	}
+	in := httptest.NewRecorder()
+	if err := grouped.sessions.Issue(in, kitauth.Claims{Subject: "u", Groups: []string{"kitchen"}}); err != nil {
+		t.Fatalf("Issue: %v", err)
+	}
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
+	req.AddCookie(in.Result().Cookies()[0]) //nolint:bodyclose // a recorder's result
+	if _, ok := grouped.Check(req); !ok {
+		t.Error("Check(session in the group) = false, want true")
+	}
+}
+
 func TestRequire(t *testing.T) {
 	s := devService(t)
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

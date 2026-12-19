@@ -154,6 +154,13 @@ func (s *Service) Read(r *http.Request) (Claims, bool) {
 	return s.sessions.Read(r)
 }
 
+// Check is the request's identity when its session is valid AND in the configured group ("" = every session). A
+// session without the group counts as a guest here: it may read nothing the owner reads.
+func (s *Service) Check(r *http.Request) (Claims, bool) {
+	claims, status := s.sessions.Authorize(r, s.group)
+	return claims, status == http.StatusOK
+}
+
 // devClaims is the identity dev mode signs in: no provider, no user, a name the UI can show.
 func devClaims() Claims {
 	return Claims{Subject: "dev", Name: "Dev"}

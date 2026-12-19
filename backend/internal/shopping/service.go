@@ -48,7 +48,7 @@ type merged struct {
 // merged over name and unit (case-insensitive, trimmed; amounts summed, nil only when no line has one; the sum
 // rounded to 2 decimals), grouped by department ("Sonstiges" for the unfiled, the user's own entries under
 // "Eigene Einträge", always last). Sections and items come in a stable order (by name), checked flags from the
-// persisted keys.
+// persisted keys; checked keys that name no item any more are pruned on the way out.
 func (s *Service) Get(ctx context.Context) (Shopping, error) {
 	out := Shopping{Recipes: []Recipe{}, Sections: []Section{}}
 	rows, err := s.db.QueryContext(ctx, `SELECT r.id, r.title, sr.servings
@@ -171,6 +171,13 @@ func (s *Service) Get(ctx context.Context) (Shopping, error) {
 		return Shopping{}, err
 	}
 
+	keep := make(map[string]bool, len(items))
+	for _, line := range items {
+		keep[line.key] = true
+	}
+	if err := s.pruneChecks(ctx, keep); err != nil {
+		return Shopping{}, err
+	}
 	sections := map[string][]Item{}
 	for _, line := range items {
 		item := Item{
@@ -230,6 +237,10 @@ func (s *Service) SetRecipe(ctx context.Context, recipeID int64, servings int) e
 	if err != nil {
 		return err
 	}
+	// Before the recipe joins: keys a removed recipe left behind must not tick this one's ingredients.
+	if err := s.pruneStale(ctx); err != nil {
+		return err
+	}
 	_, err = s.db.ExecContext(ctx, `INSERT INTO shopping_recipes (recipe_id, servings) VALUES (?, ?)
 		ON CONFLICT(recipe_id) DO UPDATE SET servings = excluded.servings`, recipeID, servings)
 	return err
@@ -238,8 +249,95 @@ func (s *Service) SetRecipe(ctx context.Context, recipeID int64, servings int) e
 // RemoveRecipe takes the recipe off the list; a recipe that was not on it is no error. Deleting a recipe removes it
 // here through the schema's cascade.
 func (s *Service) RemoveRecipe(ctx context.Context, recipeID int64) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM shopping_recipes WHERE recipe_id = ?`, recipeID)
-	return err
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM shopping_recipes WHERE recipe_id = ?`, recipeID); err != nil {
+		return err
+	}
+	return s.pruneStale(ctx)
+}
+
+// pruneStale drops the checked keys that name no item on the list right now.
+func (s *Service) pruneStale(ctx context.Context) error {
+	keep, err := s.currentKeys(ctx)
+	if err != nil {
+		return err
+	}
+	return s.pruneChecks(ctx, keep)
+}
+
+// currentKeys are the item keys the list has right now: the same folding Get does.
+func (s *Service) currentKeys(ctx context.Context) (map[string]bool, error) {
+	keep := map[string]bool{}
+	rows, err := s.db.QueryContext(ctx, `SELECT i.name, i.unit
+		FROM shopping_recipes sr JOIN ingredients i ON i.recipe_id = sr.recipe_id
+		WHERE TRIM(i.name) <> ''`)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var name, unit string
+		if err := rows.Scan(&name, &unit); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		keep[itemKey(strings.TrimSpace(name), strings.TrimSpace(unit))] = true
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	custom, err := s.db.QueryContext(ctx, `SELECT id FROM shopping_custom`)
+	if err != nil {
+		return nil, err
+	}
+	for custom.Next() {
+		var id int64
+		if err := custom.Scan(&id); err != nil {
+			_ = custom.Close()
+			return nil, err
+		}
+		keep["c:"+itoa(id)] = true
+	}
+	if err := custom.Err(); err != nil {
+		_ = custom.Close()
+		return nil, err
+	}
+	return keep, custom.Close()
+}
+
+// pruneChecks drops every checked key outside keep: a ticked ingredient of a recipe that left the list must never
+// tick the next recipe's ingredient of the same name and unit.
+func (s *Service) pruneChecks(ctx context.Context, keep map[string]bool) error {
+	rows, err := s.db.QueryContext(ctx, `SELECT key FROM shopping_checked`)
+	if err != nil {
+		return err
+	}
+	var stale []string
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		if !keep[key] {
+			stale = append(stale, key)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for _, key := range stale {
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM shopping_checked WHERE key = ?`, key); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // AddItem adds one of the user's own entries and returns its id.
@@ -268,7 +366,10 @@ func (s *Service) DeleteItem(ctx context.Context, id int64) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM shopping_checked WHERE key = ?`, "c:"+itoa(id)); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return s.pruneStale(ctx)
 }
 
 // SetChecked ticks the item key ("i:<name>|<unit>" for an ingredient, "c:<id>" for the user's own) on or off; the

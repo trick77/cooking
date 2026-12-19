@@ -44,7 +44,8 @@ CREATE TABLE steps (
 ) STRICT;
 
 CREATE TABLE photos (
-    id         INTEGER PRIMARY KEY,
+    -- AUTOINCREMENT: photo ids are served with an immutable cache, so a deleted id must never come back.
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
     recipe_id  INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
     position   INTEGER NOT NULL,
     created_at INTEGER NOT NULL
