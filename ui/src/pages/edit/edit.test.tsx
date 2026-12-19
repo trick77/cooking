@@ -1232,3 +1232,58 @@ test("an unparsable amount blocks the save and says so inline", async () => {
   fireEvent.click(screen.getByText("Rezept speichern"));
   await screen.findByText("Rezept gespeichert.");
 });
+
+test("a retry does not send the imported image_urls again", async () => {
+  // (#1) The server appends image_urls on every save: a second round of them
+  // would double the photos.
+  const draft: RecipeInput = {
+    title: "Rotkohl",
+    description: "",
+    source_url: "https://example.com/rotkohl",
+    translated: false,
+    cuisine: "",
+    servings: 4,
+    prep_min: 0,
+    cook_min: 0,
+    total_min: 0,
+    seasons: [],
+    tags: [],
+    ingredients: [
+      { amount: 1, unit: "kg", name: "Rotkohl", note: "", section: "Vorrat" },
+    ],
+    steps: [],
+    image_urls: ["https://img.example/1.jpg", "https://img.example/2.jpg"],
+  };
+  const calls = stubBackend((call) => {
+    if (call.path === "/api/v1/import/url") return { body: { draft } };
+    if (call.method === "POST" && call.path === "/api/v1/recipes") {
+      return { body: { id: 8, photo_failures: 1 } };
+    }
+    if (call.method === "PUT" && call.path === "/api/v1/recipes/8") {
+      return { body: { id: 8 } };
+    }
+    return undefined;
+  });
+  renderPage();
+
+  fireEvent.click(await screen.findByText("Aus dem Web"));
+  fireEvent.change(screen.getByLabelText("Link zum Rezept"), {
+    target: { value: "https://example.com/rotkohl" },
+  });
+  fireEvent.click(screen.getByText("Rezept holen"));
+  fireEvent.click(await screen.findByText("Rezept speichern"));
+  await screen.findByText("1 von 2 Fotos liessen sich nicht laden.");
+
+  // The retry updates the recipe and downloads no photo again.
+  fireEvent.click(screen.getByText("Rezept speichern"));
+  await screen.findByText("Rezept gespeichert.");
+
+  const create = calls.find(
+    (call) => call.method === "POST" && call.path === "/api/v1/recipes",
+  );
+  const update = calls.find(
+    (call) => call.method === "PUT" && call.path === "/api/v1/recipes/8",
+  );
+  expect((create?.body as RecipeInput).image_urls).toHaveLength(2);
+  expect((update?.body as RecipeInput).image_urls).toEqual([]);
+});

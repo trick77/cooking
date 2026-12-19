@@ -1,6 +1,6 @@
 // PageHeader is the standard page opening, the mock's page topbars: the
 // screen title (and an optional sub line) sit in the .topbar row itself,
-// beside the back link (stack pages, `.h-screen sm`) or the right slot (tab
+// beside the back link (stack pages, `.screen-title sm`) or the right slot (tab
 // pages). The component owns the .screen padding.
 
 import type { ReactElement, ReactNode } from "react";
@@ -36,7 +36,9 @@ export function PageHeader({
           </Link>
         )}
         <div>
-          <h1 className={back === undefined ? "h-screen" : "h-screen sm"}>
+          <h1
+            className={back === undefined ? "screen-title" : "screen-title sm"}
+          >
             {title}
           </h1>
           {sub === undefined ? null : <p className="sec-sub">{sub}</p>}

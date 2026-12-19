@@ -5,6 +5,7 @@ import { vi } from "vitest";
 import {
   backToLibrary,
   backToRecipe,
+  historyKey,
   navigate,
   pathForRoute,
   routeFromPath,
@@ -155,4 +156,37 @@ test("backToRecipe goes back to its recipe, else lands on it", () => {
   expect(back).toHaveBeenCalledTimes(1);
   expect(window.location.pathname).toBe("/rezepte/5");
   back.mockRestore();
+});
+
+test("the cook route carries the chosen servings in its query", () => {
+  expect(routeFromPath("/rezepte/4/kochen?p=8")).toEqual({
+    name: "cook",
+    id: 4,
+    servings: 8,
+  });
+  expect(pathForRoute({ name: "cook", id: 4, servings: 8 })).toBe(
+    "/rezepte/4/kochen?p=8",
+  );
+  expect(routeFromPath("/rezepte/4/kochen")).toEqual({ name: "cook", id: 4 });
+  // A servings value that is no positive number is ignored.
+  expect(routeFromPath("/rezepte/4/kochen?p=abc")).toEqual({
+    name: "cook",
+    id: 4,
+  });
+  expect(routeFromPath("/rezepte/4/kochen?p=-2")).toEqual({
+    name: "cook",
+    id: 4,
+  });
+});
+
+test("history keys are non-empty and unique per pushed entry", () => {
+  window.history.replaceState({}, "", "/");
+  navigate({ name: "recipe", id: 1 });
+  const first = (window.history.state as { key?: string } | null)?.key;
+  navigate({ name: "cook", id: 1 });
+  const second = (window.history.state as { key?: string } | null)?.key;
+  expect(typeof first).toBe("string");
+  expect(first).not.toBe("");
+  expect(second).not.toBe(first);
+  expect(historyKey()).toBe(second);
 });

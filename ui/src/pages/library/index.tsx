@@ -10,7 +10,7 @@ import { getCuisines, getRecipes, getTags } from "../../api/recipes";
 import type { RecipeCard } from "../../api/types";
 import { useAuth } from "../../app/auth";
 import { useCollections } from "../../app/collections";
-import { Link, navigate, useRoute } from "../../app/routing";
+import { Link, navigate, replaceRoute, useRoute } from "../../app/routing";
 import { MoreButton } from "../../app/Shell";
 import { useToast } from "../../app/toast";
 import { Button } from "../../components/Button";
@@ -142,6 +142,13 @@ export function LibraryPage() {
     navigate({ name: "library", query: toQueryString(next) });
   }, []);
 
+  // goReplace is for search-text changes: they replace the history entry (one
+  // entry per search, not one per typed pause), while entering the library and
+  // picking a filter keep pushing.
+  const goReplace = useCallback((next: LibraryState) => {
+    replaceRoute({ name: "library", query: toQueryString(next) });
+  }, []);
+
   const resultKey = `${toQueryString(state)}#${reload}`;
 
   // The results follow the URL state.
@@ -196,21 +203,22 @@ export function LibraryPage() {
     }
   }, [state.q]);
 
-  // Typing pushes the search after a short pause, never per keystroke.
+  // Typing sets the search after a short pause, never per keystroke, and never
+  // per pause as a history entry either.
   useEffect(() => {
     if (text === pushed.current) return;
     const timer = window.setTimeout(() => {
       pushed.current = text;
-      go({ ...state, q: text });
+      goReplace({ ...state, q: text });
     }, DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [text, state, go]);
+  }, [text, state, goReplace]);
 
   const clearSearch = useCallback(() => {
     pushed.current = "";
     setText("");
-    go({ ...state, q: "" });
-  }, [go, state]);
+    goReplace({ ...state, q: "" });
+  }, [goReplace, state]);
 
   const pick = useCallback(
     (key: FilterKey, value: string) => {
@@ -393,7 +401,7 @@ export function LibraryPage() {
               {sortLabel(state.sort)}
             </button>
           </div>
-          <div className="grid">
+          <div className="cardgrid">
             {view.recipes.map((card) => (
               <RecipeCardView key={card.id} card={card} />
             ))}

@@ -22,7 +22,8 @@ export type Route =
   // The library keeps its query string (filters, sort) across navigations.
   | { name: "library"; query: string }
   | { name: "recipe"; id: number }
-  | { name: "cook"; id: number }
+  // Cook mode carries the servings chosen on the recipe page as ?p=.
+  | { name: "cook"; id: number; servings?: number }
   | { name: "edit"; id: number }
   | { name: "new" }
   | { name: "collection"; id: number }
@@ -58,8 +59,16 @@ export function routeFromPath(path: string, search = ""): Route {
     const id = parseId(segments[0]);
     if (id !== null) {
       if (segments.length === 1) return { name: "recipe", id };
-      if (segments.length === 2 && segments[1] === "kochen")
-        return { name: "cook", id };
+      if (segments.length === 2 && segments[1] === "kochen") {
+        const p = new URLSearchParams(query).get("p");
+        const servings =
+          p !== null && /^\d+$/.test(p) && Number(p) > 0
+            ? Number(p)
+            : undefined;
+        return servings === undefined
+          ? { name: "cook", id }
+          : { name: "cook", id, servings };
+      }
       if (segments.length === 2 && segments[1] === "bearbeiten")
         return { name: "edit", id };
     }
@@ -87,7 +96,9 @@ export function pathForRoute(route: Route): string {
     case "recipe":
       return `/rezepte/${route.id}`;
     case "cook":
-      return `/rezepte/${route.id}/kochen`;
+      return route.servings === undefined
+        ? `/rezepte/${route.id}/kochen`
+        : `/rezepte/${route.id}/kochen?p=${route.servings}`;
     case "edit":
       return `/rezepte/${route.id}/bearbeiten`;
     case "new":
@@ -105,20 +116,28 @@ export function pathForRoute(route: Route): string {
 export const NAVIGATE_EVENT = "cooking:navigate";
 
 // HistoryState is what a pushed entry carries: its key (the scroll positions
-// live by it) and the mark that the app, not the browser, made the entry.
+// live by it) and the mark that the app, not the browser, made the entry. The
+// key is unique across page loads too: it starts from the clock and the random
+// part, so entries of an earlier load never collide with this one's.
 interface HistoryState {
   app?: boolean;
-  key?: number;
+  key?: string;
 }
 
-let entryKey = 0;
+const pageID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+let entrySeq = 0;
+
+function newEntryKey(): string {
+  entrySeq += 1;
+  return `${pageID}-${entrySeq}`;
+}
 // pushedFrom is the path the current entry was pushed from: the entry behind
 // the one showing now, when the app made it.
 let pushedFrom: string | null = null;
 
-// historyKey is the current entry's key (0 for an entry the browser made).
-export function historyKey(): number {
-  return (window.history.state as HistoryState | null)?.key ?? 0;
+// historyKey is the current entry's key ("" for an entry the browser made).
+export function historyKey(): string {
+  return (window.history.state as HistoryState | null)?.key ?? "";
 }
 
 // hasInAppHistory reports whether the app pushed the entry now showing: a
@@ -164,20 +183,18 @@ export function backToLibrary(): void {
 // and wakes useRoute up.
 export function navigate(route: Route): void {
   const path = pathForRoute(route);
-  // The library owns its query string (its filters), so there pathname + query
-  // decides whether this is a new history entry: clearing the filters must
-  // clear the URL. Every other route compares plain paths, so a foreign query
-  // (?utm=, a callback's) never turns a same-page navigation into a history
-  // entry.
+  // The library and cook mode own their query strings (the filters, the chosen
+  // servings), so there pathname + query decides whether this is a new history
+  // entry. Every other route compares plain paths, so a foreign query (?utm=, a
+  // callback's) never turns a same-page navigation into a history entry.
   const current =
-    route.name === "library"
+    route.name === "library" || route.name === "cook"
       ? window.location.pathname + window.location.search
       : window.location.pathname;
   if (current !== path) {
     pushedFrom = window.location.pathname + window.location.search;
-    entryKey += 1;
     window.history.pushState(
-      { app: true, key: entryKey } satisfies HistoryState,
+      { app: true, key: newEntryKey() } satisfies HistoryState,
       "",
       path,
     );

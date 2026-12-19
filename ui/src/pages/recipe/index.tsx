@@ -436,7 +436,10 @@ export function RecipePage({ id }: { id: number }) {
       </div>
 
       <div className="actionbar duo">
-        <Link route={{ name: "cook", id }} className="btn primary">
+        <Link
+          route={{ name: "cook", id, servings: chosen }}
+          className="btn primary"
+        >
           <Icon name="play" size={20} />
           <span>Jetzt kochen</span>
         </Link>

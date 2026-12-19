@@ -27,7 +27,7 @@ function RouteView(): ReactElement {
     case "recipe":
       return <RecipePage id={route.id} />;
     case "cook":
-      return <CookPage id={route.id} />;
+      return <CookPage id={route.id} initialServings={route.servings} />;
     case "edit":
       return <EditPage id={route.id} />;
     case "new":
