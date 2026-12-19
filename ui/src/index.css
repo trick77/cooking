@@ -1559,6 +1559,34 @@
     backdrop-filter: blur(16px);
     border-top: 1px solid var(--line);
   }
+  /* The bar is full-bleed like the mock's: it carries its own horizontal
+     padding, so inside a padded .screen it must break out of that padding — a
+     doubly indented bar pushes its buttons past the right edge. */
+  .screen .actionbar {
+    margin-left: calc(-1 * var(--pad));
+    margin-right: calc(-1 * var(--pad));
+  }
+  /* Like .actionbar.duo: a long label shrinks inside its button (with an
+     ellipsis) instead of pushing the bar past the viewport. */
+  .actionbar .btn {
+    min-width: 0;
+  }
+  .actionbar .btn svg {
+    flex: none;
+  }
+  .actionbar .btn span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The form bar's labels ("Änderungen speichern") stay whole at 390 px: the
+     mock's two-button bar metrics trimmed just enough for the long label. */
+  .screen .actionbar .btn {
+    padding: 0 8px;
+    gap: 4px;
+    font-size: 15px;
+  }
   .actionbar.duo {
     width: 100%;
     max-width: 100%;
@@ -2122,6 +2150,10 @@
     box-shadow: var(--shadow);
     min-height: 70px;
   }
+  .srec .rtxt {
+    min-height: 44px;
+    justify-content: center;
+  }
   .ministep {
     display: flex;
     align-items: center;
@@ -2129,7 +2161,8 @@
     border-radius: 14px;
   }
   .ministep button {
-    width: 38px;
+    /* 44 px on both sides: a tap target, not just a tall one. */
+    width: 44px;
     height: 44px;
     display: grid;
     place-items: center;
@@ -2536,6 +2569,11 @@
   }
   .actionbar.duo .btn {
     flex: 0 1 240px;
+    padding: 0 18px;
+    gap: 8px;
+    font-size: 16px;
+  }
+  .screen .actionbar .btn {
     padding: 0 18px;
     gap: 8px;
     font-size: 16px;

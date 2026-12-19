@@ -951,10 +951,12 @@ export function RecipeForm({
       {footer}
       {status}
       <div className="actionbar">
-        <Button onClick={onCancel}>Abbrechen</Button>
+        <Button onClick={onCancel}>
+          <span>Abbrechen</span>
+        </Button>
         <Button variant="primary" grow type="submit" disabled={saving}>
           <Icon name="check" size={20} />
-          {saving ? "Speichert …" : saveLabel}
+          <span>{saving ? "Speichert …" : saveLabel}</span>
         </Button>
       </div>
     </form>
