@@ -1,6 +1,11 @@
 // Routing: path parsing/building round trip for every route, unknown -> home.
 
-import { pathForRoute, routeFromPath, ROUTE_PATTERNS } from "./routing";
+import {
+  navigate,
+  pathForRoute,
+  routeFromPath,
+  ROUTE_PATTERNS,
+} from "./routing";
 import type { Route } from "./routing";
 
 test("every route path round-trips through routeFromPath/pathForRoute", () => {
@@ -55,6 +60,37 @@ test("ids are numbers in the route", () => {
   });
   expect(routeFromPath("/neu")).toEqual({ name: "new" });
   expect(routeFromPath("/einkauf")).toEqual({ name: "shopping" });
+});
+
+test("navigate() lets the library clear its query and ignores foreign ones", () => {
+  const push = vi.spyOn(window.history, "pushState");
+  try {
+    // The library owns its query: clearing the filters must clear the URL.
+    window.history.pushState({}, "", "/rezepte?q=suppe");
+    push.mockClear();
+    navigate({ name: "library", query: "" });
+    expect(window.location.pathname + window.location.search).toBe("/rezepte");
+    expect(push).toHaveBeenCalledTimes(1);
+
+    // Navigating to where we already are adds no history entry.
+    navigate({ name: "library", query: "" });
+    expect(push).toHaveBeenCalledTimes(1);
+
+    // A changed query is a new history entry.
+    navigate({ name: "library", query: "?q=salat" });
+    expect(window.location.search).toBe("?q=salat");
+    expect(push).toHaveBeenCalledTimes(2);
+
+    // Other routes keep ignoring a foreign query (?utm=, a callback's).
+    window.history.pushState({}, "", "/einkauf?utm=mail");
+    push.mockClear();
+    navigate({ name: "shopping" });
+    expect(push).not.toHaveBeenCalled();
+    expect(window.location.search).toBe("?utm=mail");
+  } finally {
+    push.mockRestore();
+    window.history.pushState({}, "", "/");
+  }
 });
 
 test("ROUTE_PATTERNS lists the routes the app answers", () => {

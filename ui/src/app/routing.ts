@@ -103,11 +103,15 @@ export function pathForRoute(route: Route): string {
 // and wakes useRoute up.
 export function navigate(route: Route): void {
   const path = pathForRoute(route);
-  // Only a route that carries a query compares it: a foreign one (?utm=, a
-  // callback's) must not turn a same-page navigation into a history entry.
-  const current = path.includes("?")
-    ? window.location.pathname + window.location.search
-    : window.location.pathname;
+  // The library owns its query string (its filters), so there pathname + query
+  // decides whether this is a new history entry: clearing the filters must
+  // clear the URL. Every other route compares plain paths, so a foreign query
+  // (?utm=, a callback's) never turns a same-page navigation into a history
+  // entry.
+  const current =
+    route.name === "library"
+      ? window.location.pathname + window.location.search
+      : window.location.pathname;
   if (current !== path) {
     window.history.pushState({}, "", path);
   }
