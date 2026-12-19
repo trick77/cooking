@@ -294,6 +294,77 @@ func TestDeleteRecipeCascades(t *testing.T) {
 	}
 }
 
+// TestChecksPruned: a ticked ingredient's key is name+unit, so when the recipe leaves the list the tick must go
+// with it — it must never tick the next recipe's ingredient of the same name.
+func TestChecksPruned(t *testing.T) {
+	s, rs, _ := newDB(t)
+	ctx := context.Background()
+	salz := func(title string) recipes.Recipe {
+		return mkRecipe(t, rs, recipes.RecipeInput{Title: title, Servings: 1,
+			Ingredients: []recipes.Ingredient{{Amount: floatp(1), Unit: "g", Name: "Salz"}}})
+	}
+	tick := func() bool {
+		t.Helper()
+		got, err := s.Get(ctx)
+		if err != nil {
+			t.Fatalf("Get: %v", err)
+		}
+		if len(got.Sections) == 0 || len(got.Sections[0].Items) == 0 {
+			return false
+		}
+		return got.Sections[0].Items[0].Checked
+	}
+
+	first := salz("Erstes")
+	if err := s.SetRecipe(ctx, first.ID, 1); err != nil {
+		t.Fatalf("SetRecipe: %v", err)
+	}
+	if err := s.SetChecked(ctx, "i:salz|g", true); err != nil {
+		t.Fatalf("SetChecked: %v", err)
+	}
+	if !tick() {
+		t.Fatal("the tick did not take")
+	}
+
+	// Off the list: the tick goes, the next recipe starts unticked.
+	if err := s.RemoveRecipe(ctx, first.ID); err != nil {
+		t.Fatalf("RemoveRecipe: %v", err)
+	}
+	second := salz("Zweites")
+	if err := s.SetRecipe(ctx, second.ID, 1); err != nil {
+		t.Fatalf("SetRecipe: %v", err)
+	}
+	if tick() {
+		t.Error("the old tick found its way onto the next recipe")
+	}
+
+	// The same through the cascade: deleting the recipe takes the tick away before the next one joins.
+	if err := s.SetChecked(ctx, "i:salz|g", true); err != nil {
+		t.Fatalf("SetChecked: %v", err)
+	}
+	if err := rs.Delete(ctx, second.ID); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	third := salz("Drittes")
+	if err := s.SetRecipe(ctx, third.ID, 1); err != nil {
+		t.Fatalf("SetRecipe: %v", err)
+	}
+	if tick() {
+		t.Error("the deleted recipe's tick survived onto the next one")
+	}
+
+	// A tick on an item that stays stays.
+	if err := s.SetChecked(ctx, "i:salz|g", true); err != nil {
+		t.Fatalf("SetChecked: %v", err)
+	}
+	if err := s.SetRecipe(ctx, third.ID, 2); err != nil {
+		t.Fatalf("SetRecipe: %v", err)
+	}
+	if !tick() {
+		t.Error("a ticked item that stayed lost its tick")
+	}
+}
+
 func TestClear(t *testing.T) {
 	s, rs, _ := newDB(t)
 	ctx := context.Background()

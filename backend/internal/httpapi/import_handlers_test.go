@@ -41,7 +41,9 @@ func newImportFixtureWith(t *testing.T, fetch importer.PageFetcher) (*fixture, *
 // newImportFixture is newImportFixtureWith over a page that always answers importPage.
 func newImportFixture(t *testing.T) (*fixture, *llmwiretest.Server) {
 	t.Helper()
-	return newImportFixtureWith(t, func(context.Context, string) ([]byte, error) { return []byte(importPage), nil })
+	return newImportFixtureWith(t, func(context.Context, string) ([]byte, string, error) {
+		return []byte(importPage), "text/html; charset=utf-8", nil
+	})
 }
 
 func TestImportRoute_requiresSession(t *testing.T) {
@@ -119,7 +121,9 @@ func TestImportRoute_errorMapping(t *testing.T) {
 	}
 
 	// A page that will not load.
-	f, srv = newImportFixtureWith(t, func(context.Context, string) ([]byte, error) { return nil, errors.New("nope") })
+	f, srv = newImportFixtureWith(t, func(context.Context, string) ([]byte, string, error) {
+		return nil, "", errors.New("nope")
+	})
 	srv.SetReply(importDraft)
 	rec = f.do(http.MethodPost, "/api/v1/import/url", `{"url":"https://example.com/kuchen"}`, true, nil)
 	if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "Die Seite liess sich nicht laden.") {

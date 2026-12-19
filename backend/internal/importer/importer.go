@@ -4,11 +4,15 @@
 package importer
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"strings"
+
+	"golang.org/x/net/html/charset"
 
 	"github.com/trick77/toolkit/webfetch"
 
@@ -16,8 +20,9 @@ import (
 	"github.com/trick77/cooking/internal/recipes"
 )
 
-// PageFetcher fetches a recipe page's HTML. webfetch's default cannot reach loopback, so tests inject their own.
-type PageFetcher func(ctx context.Context, url string) ([]byte, error)
+// PageFetcher fetches a recipe page: its bytes and the declared content type (which carries the charset).
+// webfetch's default cannot reach loopback, so tests inject their own.
+type PageFetcher func(ctx context.Context, url string) (body []byte, contentType string, err error)
 
 // Result is what one import yields: the draft, or the recipe already holding the address, and the recipes that look
 // like the draft.
@@ -56,18 +61,18 @@ func New(recipeSvc *recipes.Service, client *llm.Client, fetch PageFetcher) *Ser
 }
 
 // NewPageFetcher is the default page fetcher: webfetch with its SSRF guard, raw HTML, at most maxPageBytes, and HTML
-// content only.
+// content only. The content type travels with the bytes: the charset decides how they read.
 func NewPageFetcher() PageFetcher {
-	return func(ctx context.Context, rawURL string) ([]byte, error) {
+	return func(ctx context.Context, rawURL string) ([]byte, string, error) {
 		res, err := webfetch.FetchResult(ctx, rawURL, webfetch.Options{Raw: true, MaxBodyBytes: maxPageBytes})
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		ct := strings.ToLower(strings.TrimSpace(strings.SplitN(res.ContentType, ";", 2)[0]))
 		if ct != "text/html" && ct != "application/xhtml+xml" {
-			return nil, fmt.Errorf("page content type %q is no html", ct)
+			return nil, "", fmt.Errorf("page content type %q is no html", ct)
 		}
-		return res.Body, nil
+		return res.Body, res.ContentType, nil
 	}
 }
 
@@ -87,11 +92,11 @@ func (s *Service) Import(ctx context.Context, rawURL string) (Result, error) {
 	if ref != nil {
 		return Result{DuplicateOf: ref}, nil
 	}
-	doc, err := s.fetch(ctx, rawURL)
+	doc, contentType, err := s.fetch(ctx, rawURL)
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: %w", ErrLoad, err)
 	}
-	p := extract(u, doc)
+	p := extract(u, decodeHTML(doc, contentType))
 	var d draft
 	if err := s.llm.JSON(ctx, systemPrompt, userPrompt(p), draftName, draftSchema, &d); err != nil {
 		return Result{}, fmt.Errorf("%w: %w", ErrRead, err)
@@ -105,4 +110,18 @@ func (s *Service) Import(ctx context.Context, rawURL string) (Result, error) {
 		return Result{}, err
 	}
 	return Result{Draft: &in, Similar: refs}, nil
+}
+
+// decodeHTML reads a page in its own charset (declared in the content type, sniffed from the markup when it is
+// not), so an ISO-8859-1 page keeps its umlauts. Bytes that cannot be decoded this way go through unchanged.
+func decodeHTML(body []byte, contentType string) []byte {
+	r, err := charset.NewReader(bytes.NewReader(body), contentType)
+	if err != nil {
+		return body
+	}
+	out, err := io.ReadAll(r)
+	if err != nil {
+		return body
+	}
+	return out
 }

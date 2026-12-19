@@ -392,6 +392,31 @@ func TestJSONShapes(t *testing.T) {
 	}
 }
 
+// TestPhotoIDsNeverReuse pins the AUTOINCREMENT on photos: photo files are served with an immutable cache, so a
+// deleted photo's id must never come back on a later one.
+func TestPhotoIDsNeverReuse(t *testing.T) {
+	s := newService(t)
+	r := create(t, s, RecipeInput{Title: "Suppe"})
+	first, err := s.AddPhoto(context.Background(), r.ID)
+	if err != nil {
+		t.Fatalf("AddPhoto: %v", err)
+	}
+	newest, err := s.AddPhoto(context.Background(), r.ID)
+	if err != nil {
+		t.Fatalf("AddPhoto: %v", err)
+	}
+	if err := s.DeletePhoto(context.Background(), r.ID, newest); err != nil {
+		t.Fatalf("DeletePhoto: %v", err)
+	}
+	again, err := s.AddPhoto(context.Background(), r.ID)
+	if err != nil {
+		t.Fatalf("AddPhoto: %v", err)
+	}
+	if again <= newest || again <= first {
+		t.Errorf("photo ids = %d, %d, then %d: the deleted id came back", first, newest, again)
+	}
+}
+
 func TestCollections(t *testing.T) {
 	s := newService(t)
 	ctx := context.Background()

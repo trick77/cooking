@@ -123,7 +123,9 @@ func (a *api) routes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/v1/shopping/checked", a.gated(http.HandlerFunc(a.setChecked)))
 	mux.Handle("DELETE /api/v1/shopping", a.gated(http.HandlerFunc(a.clearShopping)))
 	mux.Handle("POST /api/v1/import/url", a.gated(http.HandlerFunc(a.importURL)))
-	mux.Handle("POST /api/v1/auth/logout", a.gated(http.HandlerFunc(a.d.Auth.Logout)))
+	// Logout is NOT behind the group gate: a session that no longer has the group must still be clearable. The
+	// cross-origin middleware still stands in front of it.
+	mux.HandleFunc("POST /api/v1/auth/logout", a.d.Auth.Logout)
 }
 
 // gated puts the auth gate (401/403, JSON) in front of a writing handler. Unit B3 wraps its import route the same

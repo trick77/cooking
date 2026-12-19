@@ -229,7 +229,6 @@ var gatedRoutes = []struct{ method, path string }{
 	{http.MethodDelete, "/api/v1/shopping/items/1"},
 	{http.MethodPut, "/api/v1/shopping/checked"},
 	{http.MethodDelete, "/api/v1/shopping"},
-	{http.MethodPost, "/api/v1/auth/logout"},
 }
 
 func TestGatedRoutes(t *testing.T) {
@@ -250,6 +249,50 @@ func TestGatedRoutes(t *testing.T) {
 				t.Errorf("%s %s = 401 with a session", route.method, route.path)
 			}
 		})
+	}
+}
+
+// TestLogoutIsUngated: logout is not behind the group gate (a session that lost its group must still be clearable),
+// but it is still a POST behind the cross-origin check.
+func TestLogoutIsUngated(t *testing.T) {
+	f := newFixture(t, time.Now())
+	rec := f.do(http.MethodPost, "/api/v1/auth/logout", "", false, nil)
+	if rec.Code != http.StatusNoContent {
+		t.Errorf("guest POST /auth/logout = %d, want 204 (no gate)", rec.Code)
+	}
+	rec = f.do(http.MethodPost, "/api/v1/auth/logout", "", true, map[string]string{"Sec-Fetch-Site": "cross-site"})
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("cross-site POST /auth/logout = %d, want 403 (still a mutation)", rec.Code)
+	}
+}
+
+// TestGroupSessionIsAGuest: a session outside the configured group reads nothing the owner reads — the cook log
+// stays out and /me answers as to a guest — while its logout still works.
+func TestGroupSessionIsAGuest(t *testing.T) {
+	d := newDeps(t, theNow, built)
+	signIn, err := auth.New(context.Background(), quiet(), config.Config{
+		AuthMode: config.AuthDev, SessionTTL: 24 * time.Hour, OIDCGroup: "kitchen",
+	})
+	if err != nil {
+		t.Fatalf("auth.New: %v", err)
+	}
+	d.Auth = signIn
+	f := &fixture{t: t, handler: New(d), recipes: d.Recipes, now: theNow}
+
+	rec := f.newRecipe(recipeInput("Suppe"))
+	if _, err := f.recipes.AddCooked(context.Background(), rec.ID, theNow, "lecker"); err != nil {
+		t.Fatalf("AddCooked: %v", err)
+	}
+	got := f.do(http.MethodGet, "/api/v1/recipes/"+itoa(rec.ID), "", true, nil)
+	if strings.Contains(got.Body.String(), "cook_log") {
+		t.Errorf("group-less session sees the cook_log: %s", got.Body.String())
+	}
+	me := f.do(http.MethodGet, "/api/v1/me", "", true, nil)
+	if !strings.Contains(me.Body.String(), `"authenticated":false`) {
+		t.Errorf("/me = %s, want a guest answer", me.Body.String())
+	}
+	if out := f.do(http.MethodPost, "/api/v1/auth/logout", "", true, nil); out.Code != http.StatusNoContent {
+		t.Errorf("group-less logout = %d, want 204", out.Code)
 	}
 }
 

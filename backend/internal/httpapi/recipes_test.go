@@ -148,7 +148,7 @@ func TestRecipes_imageURLs(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	create := f.do(http.MethodPost, "/api/v1/recipes",
-		`{"title":"Mit Bild","image_urls":["`+srv.URL+`/good.jpg","`+srv.URL+`/missing.jpg"]}`, true, nil)
+		`{"title":"Mit Bild","image_urls":["`+srv.URL+`/good.jpg","`+srv.URL+`/missing.jpg","`+srv.URL+`/missing2.jpg"]}`, true, nil)
 	if create.Code != http.StatusCreated {
 		t.Fatalf("POST = %d %s, want 201", create.Code, create.Body.String())
 	}
@@ -157,9 +157,23 @@ func TestRecipes_imageURLs(t *testing.T) {
 	if len(rec.Photos) != 1 {
 		t.Fatalf("photos = %+v, want one (the failing URL is skipped, never fatal)", rec.Photos)
 	}
+	// The failures are counted in the response so the user hears about them.
+	var body struct {
+		PhotoFailures *int `json:"photo_failures"`
+	}
+	decodeBody(t, create, &body)
+	if body.PhotoFailures == nil || *body.PhotoFailures != 2 {
+		t.Errorf("photo_failures = %v, want 2 (the key is omitted when none fail)", body.PhotoFailures)
+	}
 	photo := f.do(http.MethodGet, "/api/v1/photos/"+itoa(rec.Photos[0].ID)+"/large", "", false, nil)
 	if photo.Code != http.StatusOK || photo.Header().Get("Content-Type") != "image/jpeg" {
 		t.Errorf("photo = %d %s, want 200 image/jpeg", photo.Code, photo.Header().Get("Content-Type"))
+	}
+	// A save where every photo arrives carries no photo_failures key at all.
+	all := f.do(http.MethodPost, "/api/v1/recipes",
+		`{"title":"Mit gutem Bild","image_urls":["`+srv.URL+`/good.jpg"]}`, true, nil)
+	if strings.Contains(all.Body.String(), "photo_failures") {
+		t.Errorf("body = %s, want no photo_failures when nothing failed", all.Body.String())
 	}
 }
 

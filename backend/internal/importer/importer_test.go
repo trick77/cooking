@@ -53,6 +53,12 @@ type fixture struct {
 // one refuses loopback by design).
 func newFixture(t *testing.T, page string) *fixture {
 	t.Helper()
+	return newFixtureWithPage(t, []byte(page), "text/html; charset=utf-8")
+}
+
+// newFixtureWithPage is newFixture with the page's raw bytes and content type (a charset test hands in ISO-8859-1).
+func newFixtureWithPage(t *testing.T, page []byte, contentType string) *fixture {
+	t.Helper()
 	db, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "cooking.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
@@ -67,8 +73,8 @@ func newFixture(t *testing.T, page string) *fixture {
 			http.NotFound(w, r)
 			return
 		}
-		w.Header().Set("Content-Type", "text/html")
-		_, _ = io.WriteString(w, page)
+		w.Header().Set("Content-Type", contentType)
+		_, _ = w.Write(page)
 	}))
 	t.Cleanup(f.pageSrv.Close)
 
@@ -82,20 +88,21 @@ func newFixture(t *testing.T, page string) *fixture {
 
 // localFetcher reads a page the plain HTTP way: webfetch's SSRF guard refuses the loopback test server.
 func localFetcher() PageFetcher {
-	return func(ctx context.Context, rawURL string) ([]byte, error) {
+	return func(ctx context.Context, rawURL string) ([]byte, string, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		resp, err := http.DefaultClient.Do(req) //nolint:gosec // the test's own loopback URL
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		defer func() { _ = resp.Body.Close() }()
 		if resp.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("status %d", resp.StatusCode)
+			return nil, "", fmt.Errorf("status %d", resp.StatusCode)
 		}
-		return io.ReadAll(resp.Body)
+		body, err := io.ReadAll(resp.Body)
+		return body, resp.Header.Get("Content-Type"), err
 	}
 }
 
@@ -331,10 +338,54 @@ func TestImport_loadFailures(t *testing.T) {
 
 func TestNewPageFetcher(t *testing.T) {
 	fetch := NewPageFetcher()
-	if _, err := fetch(context.Background(), ""); err == nil {
+	if _, _, err := fetch(context.Background(), ""); err == nil {
 		t.Error("fetch(empty) = nil, want an error")
 	}
-	if _, err := fetch(context.Background(), "not a url"); err == nil {
+	if _, _, err := fetch(context.Background(), "not a url"); err == nil {
 		t.Error("fetch(not a url) = nil, want an error")
+	}
+}
+
+// TestImport_fractionalNumbers: the model answering 8.0 or half a minute must not fail the import (the draft's
+// numbers are whole on the wire, floats in Go).
+func TestImport_fractionalNumbers(t *testing.T) {
+	f := newFixture(t, jsonLDPage)
+	f.llmSrv.SetReply(`{
+		"is_recipe": true, "title": "Suppe", "servings": 4.0, "prep_min": 2.5, "cook_min": 0, "total_min": -3,
+		"ingredients": [{"amount": 1.5, "unit": "g", "name": "Salz", "note": "", "section": "Vorrat"}],
+		"steps": [{"text": "Warten", "timer_min": 0.5}, {"text": "Rühren", "timer_min": 0}],
+		"seasons": ["monsoon", "winter"], "tags": ["  Herzhaft  ", ""], "translated": true}`)
+
+	res, err := f.importPage(t, "/cake")
+	if err != nil {
+		t.Fatalf("Import: %v", err)
+	}
+	d := res.Draft
+	if d.Servings != 4 || d.PrepMin != 3 || d.CookMin != 0 || d.TotalMin != 0 {
+		t.Errorf("draft numbers = %d/%d/%d/%d, want 4/3/0/0", d.Servings, d.PrepMin, d.CookMin, d.TotalMin)
+	}
+	if len(d.Steps) != 2 || d.Steps[0].TimerMin == nil || *d.Steps[0].TimerMin != 1 || d.Steps[1].TimerMin != nil {
+		t.Errorf("steps = %+v, want 0.5 rounded up to 1 and no timer on the second", d.Steps)
+	}
+	if len(d.Seasons) != 1 || d.Seasons[0] != "winter" {
+		t.Errorf("seasons = %v, want only winter (the unknown one dropped)", d.Seasons)
+	}
+	if len(d.Tags) != 1 || d.Tags[0] != "herzhaft" {
+		t.Errorf("tags = %v, want herzhaft", d.Tags)
+	}
+}
+
+// TestImport_charset: a page in ISO-8859-1 keeps its umlauts on the way to the model.
+func TestImport_charset(t *testing.T) {
+	ae := string([]byte{0xE4}) // "ae" umlaut as ISO-8859-1 single byte
+	page := []byte("<html><body><h1>K" + ae + "sesp" + ae + "tzle</h1>" +
+		"<p>Die K" + ae + "semasse ruhen lassen.</p></body></html>")
+	f := newFixtureWithPage(t, page, "text/html; charset=iso-8859-1")
+	f.llmSrv.SetReply(germanDraft)
+	if _, err := f.importPage(t, "/"); err != nil {
+		t.Fatalf("Import: %v", err)
+	}
+	if req := f.requestText(t); !strings.Contains(req, "Käsespätzle") || !strings.Contains(req, "Käsemasse") {
+		t.Errorf("request = %s, want the page's umlauts intact", req)
 	}
 }

@@ -149,7 +149,9 @@ func ogInject(index []byte, rec Recipe, base string, id int64) []byte {
 		tags = append(tags, `<meta property="og:image" content="`+
 			html.EscapeString(fmt.Sprintf("%s/api/v1/photos/%d/large", base, *rec.PhotoID))+`">`)
 	}
-	out := titleRE.ReplaceAllString(string(index), "<title>"+html.EscapeString(rec.Title)+titleSuffix+"</title>")
+	// ReplaceAllLiteralString, not ReplaceAllString: a recipe title may hold "$1" or "$&", which the regexp
+	// replacement would expand.
+	out := titleRE.ReplaceAllLiteralString(string(index), "<title>"+html.EscapeString(rec.Title)+titleSuffix+"</title>")
 	if !strings.Contains(out, "</head>") {
 		return index // no head to say anything in: the plain shell
 	}
