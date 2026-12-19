@@ -89,7 +89,7 @@ function NewFlow({ canImport }: { canImport: boolean }): ReactElement {
     return (
       <div className="screen add">
         <header className="topbar">
-          <h1 className="h-screen">Hinzufügen</h1>
+          <h1 className="screen-title">Hinzufügen</h1>
           <MoreButton />
         </header>
         <p className="lead">Wie kommt das Rezept zu dir?</p>
@@ -281,12 +281,17 @@ function FormScreen(props: FormScreenProps): ReactElement {
     setPhotoFailures(null);
     try {
       // The first save creates the recipe, every retry updates that one: a
-      // second create would conflict with its own title.
+      // second create would conflict with its own title. A retry also stops
+      // sending the imported image_urls: the server downloads them on every
+      // save and would append the photos a second time (it says only how many
+      // failed, not which, so none is retried).
       const targetId = savedId ?? props.id;
+      const input =
+        savedId === null ? payload.input : { ...payload.input, image_urls: [] };
       const saved =
         targetId === undefined
-          ? await createRecipe(payload.input, { force })
-          : await updateRecipe(targetId, payload.input);
+          ? await createRecipe(input, { force })
+          : await updateRecipe(targetId, input);
       setSavedId(saved.id);
       // Photo deletes happen once: a retry must not 404 on one already gone.
       for (const photoId of payload.removePhotoIds) {

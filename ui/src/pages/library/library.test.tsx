@@ -102,6 +102,10 @@ test("typing searches with q after a short pause, and the clear button resets it
     ...BASE_ROUTES,
     "GET /api/v1/recipes": { recipes: [card(1, "Suppe")] },
   });
+  // Search-text changes replace the history entry: typing through a pause must
+  // not leave an entry per pause behind.
+  const pushed = vi.spyOn(window.history, "pushState");
+  const replaced = vi.spyOn(window.history, "replaceState");
   render(<App />);
 
   fireEvent.change(searchField(), { target: { value: "suppe" } });
@@ -109,6 +113,10 @@ test("typing searches with q after a short pause, and the clear button resets it
     expect(urls(calls)).toContain("GET /api/v1/recipes?q=suppe");
   });
   expect(window.location.search).toBe("?q=suppe");
+  expect(pushed).not.toHaveBeenCalled();
+  expect(replaced).toHaveBeenCalled();
+  pushed.mockRestore();
+  replaced.mockRestore();
   expect(await screen.findByText("Suppe")).toBeInTheDocument();
   expect(screen.getByText("1 Rezept")).toBeInTheDocument();
 

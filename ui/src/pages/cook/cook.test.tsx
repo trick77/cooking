@@ -9,6 +9,7 @@ import {
   within,
 } from "@testing-library/react";
 
+import { resetAudio } from "./beep";
 import { CookPage } from "./index";
 import {
   makeRecipe,
@@ -39,6 +40,7 @@ function cookRecipe() {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  resetAudio();
   Reflect.deleteProperty(navigator, "wakeLock");
   Reflect.deleteProperty(navigator, "vibrate");
   Reflect.deleteProperty(document, "visibilityState");
@@ -344,4 +346,82 @@ test("releases a wake lock that arrives after unmount", async () => {
   await act(async () => {});
   expect(request).toHaveBeenCalledWith("screen");
   expect(release).toHaveBeenCalled();
+});
+
+test("a finished timer of another step waits as Fertig until tapped", async () => {
+  stubContract({ me: ME_GUEST, recipe: cookRecipe() });
+  renderPage(<CookPage id={1} />);
+  await screen.findByText("Die Zwiebeln hacken und das Kalbfleisch anbraten.");
+  fireEvent.click(screen.getByRole("button", { name: "Weiter" }));
+  vi.useFakeTimers();
+
+  fireEvent.click(screen.getByRole("button", { name: /Timer starten/ }));
+  act(() => {
+    vi.advanceTimersByTime(5 * 60_000 + 500);
+  });
+  expect(document.querySelector(".timer")).toHaveClass("done");
+
+  // Move on: the finished timer waits in the pill row as "Fertig".
+  fireEvent.click(screen.getByRole("button", { name: "Weiter" }));
+  const row = document.querySelector(".cook-running");
+  expect(row).toHaveTextContent("Schritt 2 · Fertig");
+
+  // Tapping it jumps to its step and clears the marker; the step's timer is
+  // fresh again.
+  fireEvent.click(screen.getByRole("button", { name: /Schritt 2 · Fertig/ }));
+  expect(
+    screen.getByText("Mit Rahm ablöschen und köcheln lassen."),
+  ).toBeInTheDocument();
+  expect(document.querySelector(".cook-running")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: /Timer starten/ }),
+  ).toBeInTheDocument();
+});
+
+test("a finished timer beeps through the context the start tap armed", async () => {
+  const start = vi.fn();
+  const AudioContextStub = vi.fn(function (this: Record<string, unknown>) {
+    this.currentTime = 0;
+    this.destination = {};
+    this.resume = vi.fn().mockResolvedValue(undefined);
+    this.createOscillator = () => ({
+      type: "sine",
+      frequency: { setValueAtTime: vi.fn() },
+      connect: vi.fn(),
+      start,
+      stop: vi.fn(),
+    });
+    this.createGain = () => ({
+      gain: {
+        setValueAtTime: vi.fn(),
+        exponentialRampToValueAtTime: vi.fn(),
+      },
+      connect: vi.fn(),
+    });
+  });
+  vi.stubGlobal("AudioContext", AudioContextStub);
+  stubContract({ me: ME_GUEST, recipe: cookRecipe() });
+  renderPage(<CookPage id={1} />);
+  await screen.findByText("Die Zwiebeln hacken und das Kalbfleisch anbraten.");
+  fireEvent.click(screen.getByRole("button", { name: "Weiter" }));
+  vi.useFakeTimers();
+
+  // The start tap arms the audio (iOS starts audio only from a gesture).
+  fireEvent.click(screen.getByRole("button", { name: /Timer starten/ }));
+  expect(AudioContextStub).toHaveBeenCalled();
+
+  act(() => {
+    vi.advanceTimersByTime(5 * 60_000 + 500);
+  });
+  expect(start).toHaveBeenCalled();
+});
+
+test("cook mode starts from the servings chosen on the recipe page", async () => {
+  stubContract({ me: ME_GUEST, recipe: cookRecipe() });
+  renderPage(<CookPage id={1} initialServings={8} />);
+  await screen.findByText("Kochmodus · 8 Portionen");
+  // The amounts are scaled to the chosen servings (the recipe's own are 4).
+  fireEvent.click(screen.getByRole("button", { name: "Alle Zutaten" }));
+  expect(screen.getAllByText("4 Stk").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("800 g").length).toBeGreaterThan(0);
 });

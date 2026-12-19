@@ -52,9 +52,10 @@ test("guest: everything readable, rating and history counts visible", async () =
   expect(screen.getByText("Winter")).toBeInTheDocument();
   expect(screen.getByText("Klassiker")).toBeInTheDocument();
   expect(screen.getByText("Timer 5 Min.")).toBeInTheDocument();
+  // The cook link carries the chosen servings (?p=).
   expect(screen.getByRole("link", { name: /Jetzt kochen/ })).toHaveAttribute(
     "href",
-    "/rezepte/1/kochen",
+    "/rezepte/1/kochen?p=4",
   );
 });
 

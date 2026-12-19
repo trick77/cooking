@@ -368,29 +368,70 @@ export function Shell({ children }: { children: ReactNode }): ReactElement {
   const shellValue = useMemo(() => ({ openMore }), [openMore]);
 
   // The view is the only scroll container: a page opened from a scrolled list
-  // starts at the top, while back/forward returns to where the reader was.
+  // starts at the top, while back/forward returns to where the reader was. The
+  // returning page fetches its data after the pop, so the restore waits until
+  // the target is scrollable at all (an earlier assignment would be clamped
+  // away and then remembered as 0).
   const view = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const el = view.current;
     if (el === null) return;
-    const positions = new Map<number, number>();
+    const positions = new Map<string, number>();
+    let restore: number | null = null;
     const remember = () => {
       positions.set(historyKey(), el.scrollTop);
     };
+    const tryRestore = () => {
+      if (restore === null) return;
+      const target = restore;
+      if (target === 0) {
+        el.scrollTop = 0;
+        restore = null;
+        return;
+      }
+      if (el.scrollHeight - el.clientHeight >= target) {
+        el.scrollTop = target;
+        restore = null;
+      }
+    };
     const onNavigate = () => {
       remember();
+      restore = null;
       el.scrollTop = 0;
     };
     const onPop = () => {
-      el.scrollTop = positions.get(historyKey()) ?? 0;
+      restore = positions.get(historyKey()) ?? 0;
+      tryRestore();
     };
-    el.addEventListener("scroll", remember, { passive: true });
+    const onScroll = () => {
+      if (restore !== null) {
+        if (el.scrollTop === restore) return; // our own restore landing
+        restore = null; // the reader took over: stop retrying
+      }
+      remember();
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener(NAVIGATE_EVENT, onNavigate);
     window.addEventListener("popstate", onPop);
+    // Content grows after the pop and the view resizes with the window: both
+    // retry the restore until it fits.
+    const mutations = new MutationObserver(tryRestore);
+    mutations.observe(el, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    let sizes: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      sizes = new ResizeObserver(tryRestore);
+      sizes.observe(el);
+    }
     return () => {
-      el.removeEventListener("scroll", remember);
+      el.removeEventListener("scroll", onScroll);
       window.removeEventListener(NAVIGATE_EVENT, onNavigate);
       window.removeEventListener("popstate", onPop);
+      mutations.disconnect();
+      sizes?.disconnect();
     };
   }, []);
 

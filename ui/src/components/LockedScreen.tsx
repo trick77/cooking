@@ -30,7 +30,7 @@ export function LockedScreen({ title, text }: LockedScreenProps): ReactElement {
         <span className="lockbadge">
           <Icon name="lock" size={18} />
         </span>
-        <h1 className="h-screen">{title}</h1>
+        <h1 className="screen-title">{title}</h1>
         <p>{text}</p>
         <Button variant="primary" block onClick={login}>
           <Icon name="user" size={20} />
@@ -39,7 +39,7 @@ export function LockedScreen({ title, text }: LockedScreenProps): ReactElement {
         <p className="hint">Lesen, Suchen und Filtern geht auch ohne Konto.</p>
         <Link
           route={{ name: "library", query: "" }}
-          className="btn ghost block"
+          className="btn ghost btnblock"
         >
           Zu den Rezepten
         </Link>

@@ -135,7 +135,7 @@ export function ImportScreen({
           </div>
           <Link
             route={{ name: "recipe", id: phase.of.id }}
-            className="btn primary block"
+            className="btn primary btnblock"
           >
             Vorhandenes Rezept öffnen
           </Link>

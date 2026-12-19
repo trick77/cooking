@@ -30,7 +30,7 @@ export function AddScreen({
           <Icon name="back" />
         </button>
         <div>
-          <h1 className="h-screen sm">{title}</h1>
+          <h1 className="screen-title sm">{title}</h1>
           {sub === undefined ? null : <p className="sec-sub">{sub}</p>}
         </div>
       </header>

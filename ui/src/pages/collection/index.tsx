@@ -198,7 +198,7 @@ export function CollectionPage({ id }: { id: number }) {
           legen.
         </EmptyState>
       ) : (
-        <div className="grid">
+        <div className="cardgrid">
           {recipes.map((card) => (
             <RecipeCardView key={card.id} card={card} />
           ))}

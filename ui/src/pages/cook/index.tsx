@@ -12,6 +12,7 @@ import { LoadFallback } from "../recipe/LoadFallback";
 import { ServingsStepper } from "../recipe/ServingsStepper";
 import { amountText } from "../recipe/scale";
 import { useRecipe } from "../recipe/useRecipe";
+import { armAudio, beep } from "./beep";
 import { ingredientsForStep } from "./ingredients";
 import {
   expireTimer,
@@ -31,12 +32,21 @@ const TIMER_LABEL: Record<string, string> = {
   done: "Fertig! Nochmal starten",
 };
 
-export function CookPage({ id }: { id: number }) {
+export function CookPage({
+  id,
+  initialServings,
+}: {
+  id: number;
+  /** The servings chosen on the recipe page (?p= in the cook route). */
+  initialServings?: number;
+}) {
   const { recipe, status, error, reload } = useRecipe(id);
   const awake = useWakeLock();
 
   const [step, setStep] = useState(0);
-  const [servings, setServings] = useState<number | null>(null);
+  const [servings, setServings] = useState<number | null>(
+    initialServings ?? null,
+  );
   const [timers, setTimers] = useState<Record<number, StepTimer>>({});
   const [allOpen, setAllOpen] = useState(false);
 
@@ -79,7 +89,11 @@ export function CookPage({ id }: { id: number }) {
           : { ...expired, remainingMs: timerRemaining(expired, now) };
       }
       setTimers(next);
-      if (completed) navigator.vibrate?.(200);
+      if (completed) {
+        // iOS cannot vibrate from a page: the beep is the alert there.
+        navigator.vibrate?.(200);
+        beep();
+      }
     }, 250);
     return () => window.clearInterval(tick);
   }, [anyRunning, timers]);
@@ -103,6 +117,11 @@ export function CookPage({ id }: { id: number }) {
   const toggleTimer = (): void => {
     const now = Date.now();
     const existing = timers[index] ?? initialTimer(minutes);
+    if (!existing.running) {
+      // The tap that starts the timer also arms the beep: iOS allows audio to
+      // start only from a gesture.
+      armAudio();
+    }
     putTimer(
       index,
       existing.running
@@ -120,8 +139,11 @@ export function CookPage({ id }: { id: number }) {
         : timer.running
           ? "run"
           : "pause";
-  const running = Object.entries(timers).filter(
-    ([key, entry]) => Number(key) !== index && entry.running,
+  // The pill row holds the timers of the other steps while they run AND after
+  // they finish: an alert is easy to miss (iOS cannot vibrate), so a "Fertig"
+  // waits here until it is tapped — which jumps to its step and clears it.
+  const others = Object.entries(timers).filter(
+    ([key, entry]) => Number(key) !== index && (entry.running || entry.done),
   );
   const stepIngredients =
     current === undefined
@@ -159,20 +181,26 @@ export function CookPage({ id }: { id: number }) {
         ))}
       </div>
 
-      {running.length === 0 ? null : (
+      {others.length === 0 ? null : (
         <div className="cook-running">
-          {running.map(([key, entry]) => (
-            <button
-              key={key}
-              type="button"
-              className="pill run"
-              onClick={() => setStep(Number(key))}
-            >
-              <Icon name="timer" size={14} />
-              Schritt {Number(key) + 1} ·{" "}
-              <b>{formatClock(entry.remainingMs)}</b>
-            </button>
-          ))}
+          {others.map(([key, entry]) => {
+            const at = Number(key);
+            return (
+              <button
+                key={key}
+                type="button"
+                className={entry.done ? "pill done" : "pill run"}
+                onClick={() => {
+                  setStep(at);
+                  if (entry.done) removeTimer(at);
+                }}
+              >
+                <Icon name={entry.done ? "check" : "timer"} size={14} />
+                Schritt {at + 1} ·{" "}
+                <b>{entry.done ? "Fertig" : formatClock(entry.remainingMs)}</b>
+              </button>
+            );
+          })}
         </div>
       )}
 

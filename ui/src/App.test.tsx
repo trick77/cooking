@@ -198,6 +198,17 @@ test("a failed sign-in says so once and takes the parameter out of the URL", asy
   expect(window.location.search).toBe("?weiter=1");
 });
 
+function sizeView(view: HTMLElement, scrollHeight: number, clientHeight = 200) {
+  Object.defineProperty(view, "scrollHeight", {
+    value: scrollHeight,
+    configurable: true,
+  });
+  Object.defineProperty(view, "clientHeight", {
+    value: clientHeight,
+    configurable: true,
+  });
+}
+
 test("a navigation starts at the top, back returns to the saved position", async () => {
   stubBackend();
   render(<App />);
@@ -207,6 +218,7 @@ test("a navigation starts at the top, back returns to the saved position", async
     writable: true,
     configurable: true,
   });
+  sizeView(view, 1000);
   fireEvent.scroll(view);
 
   // A navigation by click: the page starts at the top.
@@ -214,8 +226,33 @@ test("a navigation starts at the top, back returns to the saved position", async
   await waitFor(() => expect(window.location.pathname).toBe("/rezepte"));
   expect(view.scrollTop).toBe(0);
 
-  // Back to the entry the scroll position was saved for: restored.
-  window.history.replaceState({ app: true, key: 0 }, "", "/");
+  // Back to the entry the scroll position was saved for: restored. The key is
+  // the one of the entry ("" for a browser-made one).
+  window.history.replaceState({ app: true, key: "" }, "", "/");
   window.dispatchEvent(new PopStateEvent("popstate"));
   expect(view.scrollTop).toBe(42);
+});
+
+test("the scroll restore waits until the returning page is tall enough", async () => {
+  stubBackend();
+  render(<App />);
+  const view = document.querySelector("main.view") as HTMLElement;
+  Object.defineProperty(view, "scrollTop", {
+    value: 300,
+    writable: true,
+    configurable: true,
+  });
+  sizeView(view, 100); // far too short for the target
+  fireEvent.scroll(view);
+
+  fireEvent.click(screen.getAllByText("Rezepte")[0]);
+  await waitFor(() => expect(window.location.pathname).toBe("/rezepte"));
+  window.history.replaceState({ app: true, key: "" }, "", "/");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  expect(view.scrollTop).toBe(0); // clamped away if it were set now
+
+  // The returning page renders its data and grows: the restore lands then.
+  sizeView(view, 1000);
+  view.appendChild(document.createElement("div"));
+  await waitFor(() => expect(view.scrollTop).toBe(300));
 });
