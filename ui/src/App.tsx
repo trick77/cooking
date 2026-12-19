@@ -1,11 +1,53 @@
-// The app shell: the header with the wordmark, and the (still empty) main area.
-export function App() {
+// The app: the providers (theme, toast, auth), the frame (Shell) and the route
+// switch to the page components.
+
+import type { ReactElement } from "react";
+
+import { AuthProvider } from "./app/auth";
+import { useRoute } from "./app/routing";
+import { Shell } from "./app/Shell";
+import { ThemeProvider } from "./app/theme";
+import { ToastProvider } from "./app/toast";
+import { CollectionPage } from "./pages/collection";
+import { CookPage } from "./pages/cook";
+import { EditPage } from "./pages/edit";
+import { HomePage } from "./pages/home";
+import { LibraryPage } from "./pages/library";
+import { RecipePage } from "./pages/recipe";
+import { ShoppingPage } from "./pages/shopping";
+
+function RouteView(): ReactElement {
+  const route = useRoute();
+  switch (route.name) {
+    case "home":
+      return <HomePage />;
+    case "library":
+      return <LibraryPage />;
+    case "recipe":
+      return <RecipePage id={route.id} />;
+    case "cook":
+      return <CookPage id={route.id} />;
+    case "edit":
+      return <EditPage id={route.id} />;
+    case "new":
+      return <EditPage />;
+    case "collection":
+      return <CollectionPage id={route.id} />;
+    case "shopping":
+      return <ShoppingPage />;
+  }
+}
+
+export function App(): ReactElement {
   return (
-    <div className="min-h-screen">
-      <header className="border-b px-6 py-4">
-        <span className="text-2xl font-medium">Cooking</span>
-      </header>
-      <main className="px-6 py-6" />
-    </div>
+    <ThemeProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <Shell>
+            <RouteView />
+          </Shell>
+        </AuthProvider>
+      </ToastProvider>
+    </ThemeProvider>
   );
 }
