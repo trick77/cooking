@@ -240,7 +240,12 @@ export function HomePage() {
                 </div>
                 <div className="hs">
                   {row.recipes.map((card) => (
-                    <RecipeCard key={card.id} card={card} />
+                    <RecipeCard
+                      key={card.id}
+                      card={card}
+                      big={row.key === "season"}
+                      badge={row.key === "season" ? row.title : undefined}
+                    />
                   ))}
                 </div>
               </div>

@@ -1,7 +1,14 @@
 // The photo helpers: fitWithin is pure, downscalePhoto runs on canvas and
 // needs the jsdom gaps (createImageBitmap, canvas, object URLs) stubbed.
 
-import { downscalePhoto, fitWithin, JPEG_QUALITY, MAX_SIDE } from "./image";
+import {
+  downscalePhoto,
+  fileProblem,
+  fitWithin,
+  JPEG_QUALITY,
+  MAX_BYTES,
+  MAX_SIDE,
+} from "./image";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -18,6 +25,33 @@ test("fitWithin scales a portrait photo down to the longer side", () => {
 
 test("fitWithin leaves a photo that already fits unchanged", () => {
   expect(fitWithin(800, 600, MAX_SIDE)).toEqual({ width: 800, height: 600 });
+});
+
+function fileOf(size: number, type: string, name = "foto.jpg"): File {
+  return new File([new Uint8Array(size)], name, { type });
+}
+
+test("fileProblem lets a JPEG under the limit through", () => {
+  expect(fileProblem(fileOf(500_000, "image/jpeg"))).toBeNull();
+});
+
+test("fileProblem lets the iPhone's HEIC through (it becomes JPEG here)", () => {
+  expect(fileProblem(fileOf(500_000, "image/heic", "kuchen.heic"))).toBeNull();
+});
+
+test("fileProblem refuses a file over the upload limit", () => {
+  expect(fileProblem(fileOf(MAX_BYTES + 1, "image/jpeg"))).toBe(
+    "Das Foto ist zu gross (höchstens 10 MB).",
+  );
+});
+
+test("fileProblem refuses a format the server would not keep", () => {
+  expect(fileProblem(fileOf(10, "image/gif", "tanz.gif"))).toBe(
+    "Dieses Format geht nicht. Nimm ein JPEG, PNG oder WebP.",
+  );
+  expect(fileProblem(fileOf(10, "text/plain", "rezept.txt"))).toBe(
+    "Dieses Format geht nicht. Nimm ein JPEG, PNG oder WebP.",
+  );
 });
 
 function stubCanvas(): {

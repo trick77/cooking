@@ -1,6 +1,7 @@
-// PageHeader is the standard page opening: optional back link and right slot in
-// a .topbar, the screen title, and the page's own content as children (the
-// component owns the .screen padding).
+// PageHeader is the standard page opening, the mock's page topbars: the
+// screen title (and an optional sub line) sit in the .topbar row itself,
+// beside the back link (stack pages, `.h-screen sm`) or the right slot (tab
+// pages). The component owns the .screen padding.
 
 import type { ReactElement, ReactNode } from "react";
 
@@ -10,6 +11,8 @@ import { Icon } from "./Icon";
 
 export interface PageHeaderProps {
   title: string;
+  /** Small line under the title (in the top bar). */
+  sub?: string;
   /** Route to go back to; renders the back arrow button. */
   back?: Route;
   /** Right side of the top bar (MoreButton, actions). */
@@ -19,25 +22,29 @@ export interface PageHeaderProps {
 
 export function PageHeader({
   title,
+  sub,
   back,
   right,
   children,
 }: PageHeaderProps): ReactElement {
   return (
     <div className="screen">
-      {back === undefined && right === undefined ? null : (
-        <div className="topbar">
-          <div className="topbar-r">
-            {back === undefined ? null : (
-              <Link route={back} className="iconbtn" aria-label="Zurück">
-                <Icon name="back" />
-              </Link>
-            )}
-          </div>
-          <div className="topbar-r">{right}</div>
+      <header className={back === undefined ? "topbar" : "topbar left"}>
+        {back === undefined ? null : (
+          <Link route={back} className="iconbtn" aria-label="Zurück">
+            <Icon name="back" />
+          </Link>
+        )}
+        <div>
+          <h1 className={back === undefined ? "h-screen" : "h-screen sm"}>
+            {title}
+          </h1>
+          {sub === undefined ? null : <p className="sec-sub">{sub}</p>}
         </div>
-      )}
-      <h1 className="h-screen">{title}</h1>
+        {right === undefined ? null : (
+          <div className="topbar-r push">{right}</div>
+        )}
+      </header>
       {children}
     </div>
   );

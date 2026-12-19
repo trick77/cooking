@@ -25,7 +25,7 @@ import { Button } from "../../components/Button";
 import { Chip } from "../../components/Chip";
 import { Icon } from "../../components/Icon";
 import { parseAmount } from "./amount";
-import { downscalePhoto } from "./image";
+import { downscalePhoto, fileProblem } from "./image";
 
 export const SEASONS: {
   key: Season;
@@ -402,6 +402,11 @@ export function RecipeForm({
 
   const addFiles = async (files: File[]) => {
     for (const file of files) {
+      const problem = fileProblem(file);
+      if (problem !== null) {
+        setPhotoError(problem);
+        continue;
+      }
       try {
         const blob = await downscalePhoto(file);
         const preview = URL.createObjectURL(blob);
@@ -414,6 +419,7 @@ export function RecipeForm({
           preview,
         };
         setPhotos((current) => [...current, next]);
+        setPhotoError(null);
       } catch {
         setPhotoError("Ein Foto konnte nicht verarbeitet werden.");
       }

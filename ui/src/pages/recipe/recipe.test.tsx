@@ -30,7 +30,6 @@ test("guest: everything readable, rating and history counts visible", async () =
     recipe: makeRecipe({ cook_log: undefined }),
   });
   renderPage(<RecipePage id={1} />);
-
   expect(
     await screen.findByRole("heading", { name: "Zürcher Geschnetzeltes" }),
   ).toBeInTheDocument();
@@ -57,6 +56,21 @@ test("guest: everything readable, rating and history counts visible", async () =
     "href",
     "/rezepte/1/kochen",
   );
+});
+
+test("the description is rendered under the title", async () => {
+  stubContract({
+    me: ME_GUEST,
+    recipe: makeRecipe({
+      description: "Zartes Kalbfleisch in Rahm – der Sonntagsklassiker.",
+    }),
+  });
+  renderPage(<RecipePage id={1} />);
+  await screen.findByRole("heading", { name: "Zürcher Geschnetzeltes" });
+
+  expect(
+    screen.getByText("Zartes Kalbfleisch in Rahm – der Sonntagsklassiker."),
+  ).toBeInTheDocument();
 });
 
 test("guest: no cook history and no write controls", async () => {

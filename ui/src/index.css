@@ -373,6 +373,9 @@
     gap: 8px;
     align-items: center;
   }
+  .topbar .push {
+    margin-left: auto;
+  }
   .h-screen {
     font: 700 32px/1.1 var(--display);
     letter-spacing: -0.015em;
@@ -771,13 +774,13 @@
     margin: 0 auto;
     fill: none;
     stroke: var(--gold);
-    stroke-width: 2.8;
+    stroke-width: 3.2;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
   .smiling-pot .tint {
     fill: var(--gold);
-    fill-opacity: 0.18;
+    fill-opacity: 0.28;
   }
   .steam {
     animation: steam 2.6s ease-in-out infinite;
@@ -1248,6 +1251,13 @@
     font: 700 31px/1.1 var(--display);
     letter-spacing: -0.015em;
     margin: 6px 0 10px;
+  }
+  .d-desc {
+    font-size: 16.5px;
+    line-height: 1.5;
+    color: var(--ink);
+    margin: -2px 0 12px;
+    max-width: 52ch;
   }
   .src {
     display: inline-flex;
@@ -2677,6 +2687,21 @@
   }
   .timer.run .i {
     animation: pulse 1s ease-in-out infinite;
+  }
+}
+
+/* ==========================================================================
+   Mock class names that collide with generated Tailwind utilities. Tailwind
+   builds h-screen (height: 100vh) and block (display: block) from these very
+   names and its utilities layer beats @layer components, so the mock's
+   meanings are restored here, in a later utilities block.
+   ========================================================================== */
+@layer utilities {
+  .h-screen {
+    height: auto;
+  }
+  .btn.block {
+    display: flex;
   }
 }
 

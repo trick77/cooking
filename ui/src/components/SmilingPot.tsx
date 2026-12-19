@@ -1,6 +1,8 @@
 // SmilingPot is the smiling pot of the locked screens (mock DOODLE_POT),
-// redrawn in the hero illustration's stroke style: gold stroke 2.8 with round
-// caps and a gold tint fill (.smiling-pot in index.css).
+// redrawn in the hero illustration's stroke style: gold stroke with round caps
+// and a gold tint fill (.smiling-pot in index.css). The stroke is heavier than
+// the hero's 2.8 and the tint stronger, so the pot reads clearly on cream and
+// on the dark background alike.
 
 import type { ReactElement } from "react";
 

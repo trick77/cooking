@@ -1,10 +1,13 @@
 // LockedScreen is what guests see on the features that need a session: the
-// smiling pot, the title, the text and an "Anmelden" button.
+// smiling pot, the title, the text and an "Anmelden" button. Its phone header
+// carries the MoreButton like every tab page (login, theme and
+// "Zum Home-Bildschirm" stay reachable).
 
 import type { ReactElement } from "react";
 
 import { useAuth } from "../app/auth";
 import { Link } from "../app/routing";
+import { MoreButton } from "../app/Shell";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 import { SmilingPot } from "./SmilingPot";
@@ -18,6 +21,10 @@ export function LockedScreen({ title, text }: LockedScreenProps): ReactElement {
   const { login } = useAuth();
   return (
     <div className="screen">
+      <div className="topbar only-phone">
+        <div />
+        <MoreButton />
+      </div>
       <div className="locked-state">
         <SmilingPot />
         <span className="lockbadge">
