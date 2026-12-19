@@ -409,28 +409,131 @@ test("a duplicate source url links the existing recipe and is not forced", async
   );
 });
 
-test("the import runs with a progress view that can be cancelled", async () => {
-  stubBackend((call) =>
-    call.path === "/api/v1/import/url"
-      ? new Promise<Answer>(() => undefined)
-      : undefined,
-  );
-  renderPage();
+// stubImportStream answers the import with a stream the test writes line by
+// line; `signal` is the request's own.
+function stubImportStream() {
+  stubBackend(() => undefined);
+  const rest = window.fetch;
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const stream = new ReadableStream<Uint8Array>({
+    start: (c) => {
+      controller = c;
+    },
+  });
+  const seen: { signal?: AbortSignal | null } = {};
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    if (!String(input).endsWith("/api/v1/import/url")) {
+      return rest(input, init);
+    }
+    seen.signal = init?.signal;
+    return Promise.resolve(
+      new Response(stream, {
+        headers: { "Content-Type": "application/x-ndjson" },
+      }),
+    );
+  });
+  const encoder = new TextEncoder();
+  return {
+    seen,
+    write: (text: string) => controller.enqueue(encoder.encode(text)),
+    send: (event: unknown) =>
+      controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`)),
+    close: () => controller.close(),
+  };
+}
 
+async function startImport() {
   fireEvent.click(await screen.findByText("Aus dem Web"));
   fireEvent.change(screen.getByLabelText("Link zum Rezept"), {
-    target: { value: "https://example.com/rotkohl" },
+    target: { value: "https://www.example.com/rotkohl?utm_source=nl" },
   });
   fireEvent.click(screen.getByText("Rezept holen"));
+}
 
-  expect(await screen.findByText("Seite holen")).toBeInTheDocument();
-  expect(screen.getByText("Rezept lesen")).toBeInTheDocument();
-  expect(screen.getByText("Übersetzen und umrechnen")).toBeInTheDocument();
+function currentStep(): HTMLElement | undefined {
+  return screen
+    .getAllByRole("listitem")
+    .find((item) => item.getAttribute("aria-current") === "step");
+}
 
-  // Cancel goes back to the URL field.
+test("the import shows the stage the server reports and can be cancelled", async () => {
+  const stream = stubImportStream();
+  renderPage();
+  await startImport();
+
+  expect(await screen.findByText("example.com")).toBeInTheDocument();
+  expect(currentStep()).toHaveTextContent("Seite holen");
+
+  // A line may arrive in pieces.
+  stream.write('{"progress":{"stage":"read",');
+  stream.write('"title":"Red Cabbage"}}\n');
+  expect(await screen.findByText("«Red Cabbage»")).toBeInTheDocument();
+  expect(currentStep()).toHaveTextContent("Rezept lesen");
+
+  stream.send({
+    progress: {
+      stage: "write",
+      title: "Red Cabbage",
+      ingredients: 3,
+      steps: 1,
+    },
+  });
+  expect(await screen.findByText("3 Zutaten, 1 Schritt")).toBeInTheDocument();
+  expect(currentStep()).toHaveTextContent("Zutaten und Schritte aufschreiben");
+
+  // Cancel goes back to the URL field and stops the request.
   fireEvent.click(screen.getByText("Abbrechen"));
   expect(await screen.findByLabelText("Link zum Rezept")).toBeInTheDocument();
   expect(screen.queryByText("Seite holen")).not.toBeInTheDocument();
+  expect(stream.seen.signal?.aborted).toBe(true);
+});
+
+test("a streamed import ends in the form", async () => {
+  const stream = stubImportStream();
+  renderPage();
+  await startImport();
+  stream.send({ progress: { stage: "fetch" } });
+  stream.send({
+    result: {
+      draft: {
+        title: "Rotkohl",
+        description: "",
+        source_url: "https://example.com/rotkohl",
+        translated: false,
+        cuisine: "",
+        servings: 2,
+        prep_min: 0,
+        cook_min: 0,
+        total_min: 0,
+        seasons: [],
+        tags: [],
+        ingredients: [],
+        steps: [],
+        image_urls: [],
+      },
+    },
+  });
+  expect(await screen.findByLabelText("Titel")).toHaveValue("Rotkohl");
+});
+
+test("a streamed error shows its message, a cut stream the fallback", async () => {
+  const failing = stubImportStream();
+  const { unmount } = renderPage();
+  await startImport();
+  failing.send({ error: "Die Seite liess sich nicht laden.", status: 502 });
+  expect(
+    await screen.findByText("Die Seite liess sich nicht laden."),
+  ).toBeInTheDocument();
+  unmount();
+
+  const cut = stubImportStream();
+  renderPage();
+  await startImport();
+  cut.send({ progress: { stage: "read" } });
+  cut.close();
+  expect(
+    await screen.findByText("Das Rezept konnte nicht importiert werden."),
+  ).toBeInTheDocument();
 });
 
 test("the import draft is the control step and is only saved on Speichern", async () => {

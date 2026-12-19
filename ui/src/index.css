@@ -1961,6 +1961,17 @@
   .proglist li.done {
     color: var(--ink);
   }
+  .proglist small {
+    display: block;
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .proghint {
+    margin: 14px 0 18px;
+  }
+  .elapsed {
+    font-variant-numeric: tabular-nums;
+  }
   .spin {
     width: 22px;
     height: 22px;
