@@ -5,15 +5,22 @@ import (
 	"context"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"time"
 
+	"github.com/trick77/ship/kit/env"
 	"github.com/trick77/ship/kit/httpx"
 	"github.com/trick77/ship/kit/logging"
 	"github.com/trick77/ship/kit/run"
 	"github.com/trick77/ship/kit/version"
 
+	"github.com/trick77/cooking/internal/auth"
 	"github.com/trick77/cooking/internal/config"
 	"github.com/trick77/cooking/internal/httpapi"
+	"github.com/trick77/cooking/internal/photos"
+	"github.com/trick77/cooking/internal/recipes"
+	"github.com/trick77/cooking/internal/shopping"
+	"github.com/trick77/cooking/internal/store"
 	"github.com/trick77/cooking/web"
 )
 
@@ -22,11 +29,9 @@ const shutdownTimeout = 5 * time.Second
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
-		cfg, err := config.Load(os.Getenv)
-		if err != nil {
-			os.Exit(1)
-		}
-		os.Exit(httpx.Healthcheck(httpx.LocalURL(cfg.Addr, "/healthz")))
+		// Only the listen address matters here: a container's HEALTHCHECK works with the auth env unset.
+		addr := env.New(os.Getenv).String("BACKEND_ADDR", ":8080")
+		os.Exit(httpx.Healthcheck(httpx.LocalURL(addr, "/healthz")))
 	}
 	// A bad BACKEND_LOG_LEVEL fails boot instead of logging at info.
 	log, err := logging.Setup(logging.Options{Level: os.Getenv("BACKEND_LOG_LEVEL"), LevelVar: "BACKEND_LOG_LEVEL"})
@@ -40,6 +45,7 @@ func main() {
 	}
 }
 
+// serve is the whole app: config, database, services, sign-in, photos and the HTTP server.
 func serve(log *slog.Logger) error {
 	log.Info("starting cooking", "version", version.String())
 	cfg, err := config.Load(os.Getenv)
@@ -48,7 +54,30 @@ func serve(log *slog.Logger) error {
 	}
 	ctx, stop := run.Context(context.Background())
 	defer stop()
-	srv := httpx.NewServer(cfg.Addr, httpapi.New(log, web.Dist()))
+	db, err := store.Open(ctx, cfg.DBPath)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+	signIn, err := auth.New(ctx, log, cfg)
+	if err != nil {
+		return err
+	}
+	photoStore, err := photos.New(filepath.Join(cfg.DataDir, "photos"))
+	if err != nil {
+		return err
+	}
+	handler := httpapi.New(httpapi.Deps{
+		Log:      log,
+		Dist:     web.Dist(),
+		Recipes:  recipes.New(db),
+		Shopping: shopping.New(db),
+		Auth:     signIn,
+		Photos:   photoStore,
+		Fetch:    photos.NewFetcher(nil),
+		Now:      time.Now,
+	})
+	srv := httpx.NewServer(cfg.Addr, handler)
 	log.Info("listening", "addr", cfg.Addr)
 	return httpx.Serve(ctx, srv, shutdownTimeout)
 }

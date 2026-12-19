@@ -27,6 +27,21 @@ func (s *Service) Collections(ctx context.Context) ([]Collection, error) {
 	return out, rows.Err()
 }
 
+// GetCollection returns the collection id with its recipe count; a missing one is ErrNotFound.
+func (s *Service) GetCollection(ctx context.Context, id int64) (Collection, error) {
+	var c Collection
+	err := s.db.QueryRowContext(ctx, `SELECT c.id, c.name,
+		(SELECT COUNT(*) FROM collection_recipes cr WHERE cr.collection_id = c.id)
+		FROM collections c WHERE c.id = ?`, id).Scan(&c.ID, &c.Name, &c.Count)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Collection{}, ErrNotFound
+	}
+	if err != nil {
+		return Collection{}, err
+	}
+	return c, nil
+}
+
 // CreateCollection stores a new, empty collection and returns it.
 func (s *Service) CreateCollection(ctx context.Context, name string) (Collection, error) {
 	name = strings.TrimSpace(name)
