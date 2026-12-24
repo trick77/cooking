@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trick77/ship/kit/httpx"
+	"github.com/trick77/ship/kit/logging"
 
 	"github.com/trick77/cooking/internal/importer"
 )
@@ -71,7 +72,7 @@ func (a *api) importURL(w http.ResponseWriter, r *http.Request) {
 		status, msg := importError(err)
 		// Our own failures name their cause in the log only; a caller who cancelled is none.
 		if status >= http.StatusInternalServerError && r.Context().Err() == nil {
-			a.d.Log.ErrorContext(r.Context(), "import failed", "url", in.URL, "err", err)
+			a.d.Log.ErrorContext(r.Context(), "import failed", "url", in.URL, logging.Err(err))
 		}
 		if streaming {
 			send(importEvent{Error: msg, Status: status})

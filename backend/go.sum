@@ -32,8 +32,8 @@ github.com/sergi/go-diff v1.3.1/go.mod h1:aMJSSKb2lpPvRNec0+w3fl7LP9IOFzdc9Pa4NF
 github.com/stretchr/objx v0.1.0/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+wExME=
 github.com/stretchr/testify v1.3.0/go.mod h1:M5WIy9Dh21IEIfnGCwXGc5bZfKNJtfHm1UVUgZn+9EI=
 github.com/stretchr/testify v1.4.0/go.mod h1:j7eGeouHqKxXV5pUuKE4zz7dFj8WfuZ+81PSLYec5m4=
-github.com/trick77/ship/kit v0.26.1 h1:VoVZ6PcA0Rd0f6bMJGp35F+5K9lUoiXieKgT60otTU8=
-github.com/trick77/ship/kit v0.26.1/go.mod h1:cE+kQhN2nb5j2ML174YKdGrC41M2GxnILzQLqFupsHE=
+github.com/trick77/ship/kit v0.26.2 h1:b+RRh8OqJwBsMUkCNmIYqKCUtQIkmT9qtLl9Hmxe5ug=
+github.com/trick77/ship/kit v0.26.2/go.mod h1:cE+kQhN2nb5j2ML174YKdGrC41M2GxnILzQLqFupsHE=
 github.com/trick77/ship/kit/auth v0.4.8 h1:Cma5BXLx25ZkpJRjKj1lziS+QWANXvdnBe8lWPdtkJM=
 github.com/trick77/ship/kit/auth v0.4.8/go.mod h1:2WOCcm9KTWaPlqVA5TiGaduaRwQTsOLNbMubaVJn9Tk=
 github.com/trick77/toolkit v0.19.1 h1:zDhwQ/aLe/fLKaFMlREBLZX0Ie/pQo9/RKxZNDJTIFA=

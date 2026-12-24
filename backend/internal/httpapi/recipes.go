@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/trick77/ship/kit/httpx"
+	"github.com/trick77/ship/kit/logging"
 
 	"github.com/trick77/cooking/internal/recipes"
 )
@@ -260,21 +261,21 @@ func (a *api) addImages(r *http.Request, recipeID int64, urls []string) int {
 		data, err := a.d.Fetch.Fetch(r.Context(), raw)
 		if err != nil {
 			failures++
-			a.d.Log.WarnContext(r.Context(), "image fetch skipped", "url", raw, "err", err)
+			a.d.Log.WarnContext(r.Context(), "image fetch skipped", "url", raw, logging.Err(err))
 			continue
 		}
 		photoID, err := a.d.Recipes.AddPhoto(r.Context(), recipeID)
 		if err != nil {
 			failures++
-			a.d.Log.WarnContext(r.Context(), "image row skipped", "url", raw, "err", err)
+			a.d.Log.WarnContext(r.Context(), "image row skipped", "url", raw, logging.Err(err))
 			continue
 		}
 		if err := a.d.Photos.Save(photoID, bytes.NewReader(data)); err != nil {
 			failures++
 			if delErr := a.d.Recipes.DeletePhoto(r.Context(), recipeID, photoID); delErr != nil {
-				a.d.Log.WarnContext(r.Context(), "image row rollback failed", "photo", photoID, "err", delErr)
+				a.d.Log.WarnContext(r.Context(), "image row rollback failed", "photo", photoID, logging.Err(delErr))
 			}
-			a.d.Log.WarnContext(r.Context(), "image save skipped", "url", raw, "err", err)
+			a.d.Log.WarnContext(r.Context(), "image save skipped", "url", raw, logging.Err(err))
 		}
 	}
 	return failures
@@ -284,7 +285,7 @@ func (a *api) addImages(r *http.Request, recipeID int64, urls []string) int {
 func (a *api) dropPhotos(r *http.Request, list []recipes.Photo) {
 	for _, p := range list {
 		if err := a.d.Photos.Delete(p.ID); err != nil {
-			a.d.Log.WarnContext(r.Context(), "photo file delete failed", "photo", p.ID, "err", err)
+			a.d.Log.WarnContext(r.Context(), "photo file delete failed", "photo", p.ID, logging.Err(err))
 		}
 	}
 }

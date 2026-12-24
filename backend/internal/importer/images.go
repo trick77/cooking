@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/trick77/ship/kit/logging"
 )
 
 const (
@@ -245,7 +247,7 @@ func (s *Service) measure(ctx context.Context, u string) (px, width int) {
 	if err != nil {
 		// A cancelled import is no finding about the image.
 		if !errors.Is(ctx.Err(), context.Canceled) {
-			s.log.WarnContext(ctx, "import photo not measured", "url", u, "err", err)
+			s.log.WarnContext(ctx, "import photo not measured", "url", u, logging.Err(err))
 		}
 		return 0, 0
 	}

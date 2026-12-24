@@ -12,6 +12,7 @@ import (
 
 	kitauth "github.com/trick77/ship/kit/auth"
 	"github.com/trick77/ship/kit/httpx"
+	"github.com/trick77/ship/kit/logging"
 
 	"github.com/trick77/cooking/internal/config"
 )
@@ -119,12 +120,12 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 	claims, err := s.oidc.Callback(w, r)
 	dest := s.takeReturnTo(w, r)
 	if err != nil {
-		s.log.ErrorContext(r.Context(), "sign-in failed", "err", err)
+		s.log.ErrorContext(r.Context(), "sign-in failed", logging.Err(err))
 		http.Redirect(w, r, "/?auth_error=1", http.StatusFound)
 		return
 	}
 	if err := s.sessions.Issue(w, claims); err != nil {
-		s.log.ErrorContext(r.Context(), "session issue failed", "err", err)
+		s.log.ErrorContext(r.Context(), "session issue failed", logging.Err(err))
 		http.Redirect(w, r, "/?auth_error=1", http.StatusFound)
 		return
 	}

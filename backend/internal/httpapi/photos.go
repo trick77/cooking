@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/trick77/ship/kit/httpx"
+	"github.com/trick77/ship/kit/logging"
 
 	"github.com/trick77/cooking/internal/photos"
 	"github.com/trick77/cooking/internal/recipes"
@@ -76,7 +77,7 @@ func (a *api) uploadPhoto(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := a.d.Photos.Save(photoID, file); err != nil {
 		if delErr := a.d.Recipes.DeletePhoto(r.Context(), recipeID, photoID); delErr != nil {
-			a.d.Log.WarnContext(r.Context(), "photo row rollback failed", "photo", photoID, "err", delErr)
+			a.d.Log.WarnContext(r.Context(), "photo row rollback failed", "photo", photoID, logging.Err(delErr))
 		}
 		switch {
 		case errors.Is(err, photos.ErrTooLarge):
