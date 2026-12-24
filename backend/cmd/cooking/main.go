@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"time"
@@ -40,8 +41,11 @@ func main() {
 		addr := env.New(os.Getenv).String("BACKEND_ADDR", ":8080")
 		os.Exit(httpx.Healthcheck(httpx.LocalURL(addr, "/healthz")))
 	}
-	// A bad BACKEND_LOG_LEVEL fails boot instead of logging at info.
-	log, err := logging.Setup(logging.Options{Level: os.Getenv("BACKEND_LOG_LEVEL"), LevelVar: "BACKEND_LOG_LEVEL"})
+	opts := logging.Options{LevelVar: "BACKEND_LOG_LEVEL", Format: logging.ECS, Service: "cooking"}
+	// First at the default level: a bad BACKEND_LOG_LEVEL fails boot, and that line is ECS too.
+	_, _ = logging.Setup(opts)
+	opts.Level = os.Getenv("BACKEND_LOG_LEVEL")
+	log, err := logging.Setup(opts)
 	if err != nil {
 		slog.Error("fatal", logging.Err(err))
 		os.Exit(1)
@@ -50,11 +54,12 @@ func main() {
 		log.Error("fatal", logging.Err(err))
 		os.Exit(1)
 	}
+	log.Info("stopped")
 }
 
 // serve is the whole app: config, database, services, sign-in, photos and the HTTP server.
 func serve(log *slog.Logger) error {
-	log.Info("starting cooking", "version", version.String())
+	log.Info("starting", "version", version.String())
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
 		return err
@@ -103,6 +108,10 @@ func serve(log *slog.Logger) error {
 		Now:      time.Now,
 	})
 	srv := httpx.NewServer(cfg.Addr, handler)
-	log.Info("listening", "addr", cfg.Addr)
+	// Called once the port is bound: a failed bind never logs "started".
+	srv.BaseContext = func(net.Listener) context.Context {
+		log.Info("started", "addr", cfg.Addr)
+		return context.Background()
+	}
 	return httpx.Serve(ctx, srv, shutdownTimeout)
 }
