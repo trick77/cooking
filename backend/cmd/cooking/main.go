@@ -108,10 +108,7 @@ func serve(log *slog.Logger) error {
 		Now:      time.Now,
 	})
 	srv := httpx.NewServer(cfg.Addr, handler)
-	// Called once the port is bound: a failed bind never logs "started".
-	srv.BaseContext = func(net.Listener) context.Context {
+	return httpx.ServeReady(ctx, srv, shutdownTimeout, func(net.Addr) {
 		log.Info("started", "addr", cfg.Addr)
-		return context.Background()
-	}
-	return httpx.Serve(ctx, srv, shutdownTimeout)
+	})
 }
