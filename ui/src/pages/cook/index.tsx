@@ -204,7 +204,8 @@ export function CookPage({
         </div>
       )}
 
-      <div className="cook-main">
+      {/* Keyed by step: every step starts scrolled to its top. */}
+      <div className="cook-main" key={index}>
         <div className="cook-inner">
           {current === undefined ? (
             <EmptyState title="Keine Schritte">
@@ -218,7 +219,7 @@ export function CookPage({
                 </p>
                 <p className="cook-step">{current.text}</p>
                 {minutes > 0 ? (
-                  <div className="flex flex-wrap items-center gap-3">
+                  <div className="cook-timer">
                     <button
                       type="button"
                       className={`timer ${timerState}`}
@@ -232,7 +233,7 @@ export function CookPage({
                               ? "check"
                               : "play"
                         }
-                        size={22}
+                        size={32}
                       />
                       <b>{formatClock(remaining)}</b>
                       <span>{TIMER_LABEL[timerState]}</span>

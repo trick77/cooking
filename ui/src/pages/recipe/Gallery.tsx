@@ -1,5 +1,5 @@
 // The recipe's photo gallery: a scroll-snap track with one photo per view and
-// dots showing the current one; without a photo, a tinted placeholder.
+// dots showing the current one; without a photo, the recipe's plate.
 
 import { useRef, useState } from "react";
 import type { ReactElement } from "react";
@@ -7,13 +7,19 @@ import type { ReactElement } from "react";
 import { photoURL } from "../../api/photos";
 import type { Photo } from "../../api/types";
 import { Icon } from "../../components/Icon";
+import { placeholderClass } from "../../components/format";
 
 export interface GalleryProps {
+  recipeId: number;
   photos: Photo[];
   title: string;
 }
 
-export function Gallery({ photos, title }: GalleryProps): ReactElement {
+export function Gallery({
+  recipeId,
+  photos,
+  title,
+}: GalleryProps): ReactElement {
   const track = useRef<HTMLDivElement | null>(null);
   const [index, setIndex] = useState(0);
 
@@ -29,8 +35,8 @@ export function Gallery({ photos, title }: GalleryProps): ReactElement {
         <div className="gal-track" ref={track} onScroll={onScroll}>
           {photos.length === 0 ? (
             <div>
-              <div className="grid h-full w-full place-items-center bg-[var(--accent-soft)] text-[var(--accent)]">
-                <Icon name="pot" size={64} />
+              <div className={placeholderClass(recipeId)}>
+                <Icon name="pot" size={58} />
               </div>
             </div>
           ) : (

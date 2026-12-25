@@ -431,6 +431,7 @@ export function ShoppingPage(): ReactElement {
           <Button onClick={() => setConfirming(false)}>Abbrechen</Button>
           <Button
             variant="danger"
+            className="mt-0"
             grow
             onClick={() => {
               setConfirming(false);

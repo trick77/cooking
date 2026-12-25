@@ -550,7 +550,7 @@ export function RecipeForm({
                   />
                   <button
                     type="button"
-                    className="absolute top-1 right-1 grid h-6 w-6 place-items-center rounded-full bg-black/55 text-white"
+                    className="phrm"
                     aria-label="Vorhandenes Foto entfernen"
                     onClick={() =>
                       setRemoved((current) => [...current, photo.id])
@@ -565,7 +565,7 @@ export function RecipeForm({
                 <img src={photo.preview} alt="Neues Foto" />
                 <button
                   type="button"
-                  className="absolute top-1 right-1 grid h-6 w-6 place-items-center rounded-full bg-black/55 text-white"
+                  className="phrm"
                   aria-label="Neues Foto entfernen"
                   onClick={() => removeNewPhoto(photo.key)}
                 >
@@ -592,7 +592,7 @@ export function RecipeForm({
             />
           </div>
           {photoError === null ? null : (
-            <p className="hint text-[var(--accent)]">{photoError}</p>
+            <p className="ferr under">{photoError}</p>
           )}
 
           <label className="field">
@@ -608,9 +608,7 @@ export function RecipeForm({
             />
           </label>
           {titleError ? (
-            <p className="-mt-2.5 mb-3.5 text-[13px] font-semibold text-[var(--accent)]">
-              Bitte gib einen Titel ein.
-            </p>
+            <p className="ferr under">Bitte gib einen Titel ein.</p>
           ) : null}
 
           <label className="field">
@@ -850,7 +848,7 @@ export function RecipeForm({
                   />
                 </div>
                 {amountProblem(row.amount) === null ? null : (
-                  <p className="hint text-[var(--accent)]">{AMOUNT_PROBLEM}</p>
+                  <p className="ferr">{AMOUNT_PROBLEM}</p>
                 )}
                 <RowButtons
                   label={`Zutat ${index + 1}`}
@@ -899,7 +897,7 @@ export function RecipeForm({
                       updateStep(index, { text: event.target.value })
                     }
                   />
-                  <div className="mt-2 flex items-end gap-2">
+                  <div className="mt-2 flex items-center gap-2">
                     <div className="unit flex-1">
                       <input
                         className="input"
@@ -978,10 +976,9 @@ function RowButtons({
   onRemove: () => void;
 }): ReactElement {
   return (
-    <div className="mt-2 flex justify-end gap-1">
+    <div className="rowbtns">
       <button
         type="button"
-        className="grid h-9 w-9 place-items-center rounded-xl text-[var(--muted)] disabled:opacity-40"
         aria-label={`${label} nach oben`}
         disabled={first}
         onClick={() => onMove(-1)}
@@ -990,7 +987,6 @@ function RowButtons({
       </button>
       <button
         type="button"
-        className="grid h-9 w-9 place-items-center rounded-xl text-[var(--muted)] disabled:opacity-40"
         aria-label={`${label} nach unten`}
         disabled={last}
         onClick={() => onMove(1)}
@@ -999,7 +995,6 @@ function RowButtons({
       </button>
       <button
         type="button"
-        className="grid h-9 w-9 place-items-center rounded-xl text-[var(--muted)]"
         aria-label={`${label} entfernen`}
         onClick={onRemove}
       >

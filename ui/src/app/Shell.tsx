@@ -49,7 +49,7 @@ interface TabDef {
   lockedForGuests?: boolean;
 }
 
-// Tabs in order: Heute, Rezepte, Hinzufügen (raised), Einkauf. Guests get a
+// Tabs in order: Heute, Rezepte, Hinzufügen, Einkauf. Guests get a
 // lock badge on Hinzufügen and Einkauf.
 const TABS: TabDef[] = [
   { key: "home", route: { name: "home" }, label: "Heute", icon: "pot" },

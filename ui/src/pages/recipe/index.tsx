@@ -10,7 +10,7 @@ import {
 } from "../../api/collections";
 import { deleteCooked, logCooked, setRating } from "../../api/recipes";
 import { setShoppingServings } from "../../api/shopping";
-import type { Collection, Ingredient } from "../../api/types";
+import type { Collection, Ingredient, Season } from "../../api/types";
 import { useAuth } from "../../app/auth";
 import { useCollections } from "../../app/collections";
 import { backToLibrary, Link } from "../../app/routing";
@@ -22,7 +22,6 @@ import { Stars } from "../../components/Stars";
 import {
   formatCookedDate,
   formatMinutes,
-  SEASON_ICONS,
   seasonLabel,
 } from "../../components/format";
 import { Gallery } from "./Gallery";
@@ -55,6 +54,16 @@ function groupIngredients(ingredients: Ingredient[]): IngredientGroup[] {
     group.entries.push({ ingredient, index });
   });
   return groups;
+}
+
+// seasonsText is the price tag's text: "Herbst und Winter"; an all-year recipe
+// (no seasons) reads "Immer", as on its card.
+function seasonsText(seasons: Season[]): string {
+  if (seasons.length === 0) return "Immer";
+  const labels = seasons.map(seasonLabel);
+  const last = labels[labels.length - 1];
+  const rest = labels.slice(0, -1).join(", ");
+  return rest === "" ? last : `${rest} und ${last}`;
 }
 
 // shareRecipe uses the Web Share API when the browser has it and falls back to
@@ -187,12 +196,10 @@ export function RecipePage({ id }: { id: number }) {
         </button>
         <div className="d-top-r">
           <button type="button" className="btn sm" onClick={onShare}>
-            <Icon name="share" size={18} />
             Teilen
           </button>
           {authed ? (
             <Link route={{ name: "edit", id }} className="btn sm">
-              <Icon name="edit" size={18} />
               Bearbeiten
             </Link>
           ) : null}
@@ -200,31 +207,42 @@ export function RecipePage({ id }: { id: number }) {
       </div>
 
       <div className="d-grid">
-        <Gallery photos={recipe.photos} title={recipe.title} />
+        <Gallery
+          recipeId={recipe.id}
+          photos={recipe.photos}
+          title={recipe.title}
+        />
 
         <div className="d-head">
-          {recipe.cuisine === "" ? null : (
-            <p className="eyebrow">{recipe.cuisine}</p>
-          )}
+          <span className="tag">{seasonsText(recipe.seasons)}</span>
           <h1 className="d-title">{recipe.title}</h1>
           {recipe.description === "" ? null : (
             <p className="d-desc">{recipe.description}</p>
           )}
-          {recipe.source_url === "" ? null : (
-            <a
-              className="src"
-              href={recipe.source_url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <span className="src-link">
-                <Icon name="link" size={15} />
-                <span>Original ansehen</span>
-                <Icon name="external" size={14} />
-              </span>
-              {recipe.translated ? <em>übersetzt</em> : null}
-            </a>
+          {recipe.cuisine === "" ? null : (
+            <p className="d-desc">{recipe.cuisine}</p>
           )}
+          <div className="rate">
+            <span className="lbl">
+              {authed ? "Deine Bewertung" : "Bewertung"}
+            </span>
+            {authed ? (
+              <Stars value={recipe.rating} onChange={onRate} size={15} />
+            ) : (
+              <>
+                <Stars value={recipe.rating} size={17} />
+                <button type="button" className="linkbtn" onClick={login}>
+                  <Icon name="lock" size={14} />
+                  Anmelden zum Bewerten
+                </button>
+              </>
+            )}
+          </div>
+          <p className="d-cooked">
+            {recipe.last_cooked === null
+              ? "noch nie gekocht"
+              : `zuletzt gekocht: ${formatCookedDate(recipe.last_cooked)}`}
+          </p>
           <div className="times">
             <div>
               <small>Vorbereitung</small>
@@ -245,27 +263,21 @@ export function RecipePage({ id }: { id: number }) {
               </b>
             </div>
           </div>
-          <div className="rate">
-            <span className="lbl">
-              {authed ? "Deine Bewertung" : "Bewertung"}
-            </span>
-            {authed ? (
-              <Stars value={recipe.rating} onChange={onRate} size={17} />
-            ) : (
-              <>
-                <Stars value={recipe.rating} />
-                <button type="button" className="linkbtn" onClick={login}>
-                  <Icon name="lock" size={14} />
-                  Anmelden zum Bewerten
-                </button>
-              </>
-            )}
-          </div>
-          <p className="hint">
-            {recipe.last_cooked === null
-              ? "noch nie gekocht"
-              : `zuletzt gekocht: ${formatCookedDate(recipe.last_cooked)}`}
-          </p>
+          {recipe.source_url === "" ? null : (
+            <a
+              className="src"
+              href={recipe.source_url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span className="src-link">
+                <Icon name="link" size={15} />
+                <span>Original ansehen</span>
+                <Icon name="external" size={14} />
+              </span>
+              {recipe.translated ? <em>übersetzt</em> : null}
+            </a>
+          )}
         </div>
 
         <section className="d-ingr panel">
@@ -362,7 +374,7 @@ export function RecipePage({ id }: { id: number }) {
         <section className="d-hist panel">
           <div className="panel-head">
             <h2>Verlauf</h2>
-            <span className="countpill">{recipe.cooked_count}× gekocht</span>
+            <span className="tag">{recipe.cooked_count}× gekocht</span>
           </div>
           {recipe.cook_log === undefined ? null : recipe.cook_log.length ===
             0 ? (
@@ -392,15 +404,6 @@ export function RecipePage({ id }: { id: number }) {
         </section>
 
         <section className="d-meta">
-          <h3>Saison</h3>
-          <div className="wrapchips">
-            {recipe.seasons.map((season) => (
-              <span key={season} className={`pill s-${season}`}>
-                <Icon name={SEASON_ICONS[season]} size={14} />
-                {seasonLabel(season)}
-              </span>
-            ))}
-          </div>
           <h3>Tags</h3>
           <div className="wrapchips">
             {recipe.tags.map((tag) => (
@@ -440,12 +443,10 @@ export function RecipePage({ id }: { id: number }) {
           route={{ name: "cook", id, servings: chosen }}
           className="btn primary"
         >
-          <Icon name="play" size={20} />
           <span>Jetzt kochen</span>
         </Link>
         {authed ? (
           <Button onClick={() => setSheet("cooked")}>
-            <Icon name="check" size={20} />
             <span>Heute gekocht</span>
           </Button>
         ) : (

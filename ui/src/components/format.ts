@@ -1,15 +1,6 @@
 // Small German formatters shared by every page (amounts, times, dates).
 
 import type { Season } from "../api/types";
-import type { IconName } from "./Icon";
-
-// SEASON_ICONS maps a season to the mock's season icon.
-export const SEASON_ICONS: Record<Season, IconName> = {
-  spring: "sprout",
-  summer: "sun",
-  autumn: "leaf",
-  winter: "snow",
-};
 
 export function seasonLabel(season: Season): string {
   return {
@@ -18,6 +9,12 @@ export function seasonLabel(season: Season): string {
     autumn: "Herbst",
     winter: "Winter",
   }[season];
+}
+
+// placeholderClass is the photo placeholder's class list: the same recipe gets
+// the same colours everywhere (.card-ph.t0 to .t3 in index.css).
+export function placeholderClass(recipeId: number): string {
+  return `card-ph t${recipeId % 4}`;
 }
 
 // formatMinutes(90) -> "1 Std. 30 Min." (mock `dur`).
