@@ -1,37 +1,30 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <!-- App icon: the hero pot (kept exactly as in the mock's HERO_ILLU) on the
-       accent/cream gradient of the mock's app icon tile. -->
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#F2A93B" />
-      <stop offset="1" stop-color="#DC4F32" />
-    </linearGradient>
-  </defs>
-  <rect width="100" height="100" fill="url(#bg)" />
+  <!-- The glyph stays inside the centred circle of radius 40 that a maskable
+       icon keeps. The colours are the theme's leaf green and yellow. -->
+  <rect width="100" height="100" fill="#1E6B43" />
   <g
-    transform="translate(19 18) scale(0.62)"
+    transform="translate(15 15) scale(0.72)"
     fill="none"
-    stroke="#FFF7EC"
-    stroke-width="4"
+    stroke="#FFFFFF"
+    stroke-width="5"
     stroke-linecap="round"
     stroke-linejoin="round"
   >
     <g transform="translate(100 0) scale(-1 1)">
       <g transform="rotate(-8 50 50) translate(-3 -3)">
-        <g>
+        <g stroke="#F4C430" stroke-width="4" transform="translate(4 0)">
           <path d="M80 47c5-3 6-8 2-12s-3-9 2-12" />
           <path d="M89 40c4-3 4-7 1-10s-3-7 1-10" />
         </g>
         <path d="M24 61c-7 0-9 3-9 5.500s2 5.500 9 5.500M76 61c7 0 9 3 9 5.500s-2 5.500-9 5.500" />
         <path
-          fill="#FFF7EC"
-          fill-opacity=".3"
+          fill="#FFFFFF"
           d="M24 55V70C24 80 31 86 40 86H60C69 86 76 80 76 70V55z"
         />
         <path d="M19 55H81" />
         <g transform="rotate(-12 50 42)">
-          <circle fill="#FFF7EC" fill-opacity=".3" cx="50" cy="23.500" r="3.600" />
-          <path fill="#FFF7EC" fill-opacity=".3" d="M23 42C23 33 35 28 50 28C65 28 77 33 77 42z" />
+          <circle fill="#FFFFFF" cx="50" cy="23.500" r="3.600" />
+          <path fill="#FFFFFF" d="M23 42C23 33 35 28 50 28C65 28 77 33 77 42z" />
         </g>
       </g>
     </g>
