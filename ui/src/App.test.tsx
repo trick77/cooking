@@ -173,7 +173,7 @@ test("the Mehr sheet switches the theme and persists it", async () => {
 
   fireEvent.click(screen.getByText("Dunkel"));
   expect(document.documentElement).toHaveAttribute("data-theme", "dark");
-  expect(meta).toHaveAttribute("content", "#18120F");
+  expect(meta).toHaveAttribute("content", "#101A14");
   expect(window.localStorage.getItem("cooking-theme")).toBe("dark");
 
   // A fresh mount reads the persisted mode.

@@ -192,7 +192,7 @@ export function ImportScreen({
       onBack={phase.name === "input" ? onBack : cancel}
     >
       {phase.name === "duplicate" ? (
-        <div>
+        <div className="importbox">
           <div className="notice warn">
             <Icon name="copy" size={20} />
             <p>
@@ -218,7 +218,7 @@ export function ImportScreen({
       ) : null}
 
       {phase.name === "error" ? (
-        <div>
+        <div className="importbox">
           <div className="notice warn">
             <Icon name="x" size={20} />
             <p>{phase.message}</p>
@@ -230,6 +230,7 @@ export function ImportScreen({
       ) : null}
 
       <form
+        className="importbox importform"
         onSubmit={(event) => {
           event.preventDefault();
           if (url.trim() !== "") start(url.trim());
@@ -251,7 +252,7 @@ export function ImportScreen({
           </div>
         </label>
         <Button
-          variant="primary"
+          variant="yellow"
           block
           type="submit"
           disabled={url.trim() === ""}

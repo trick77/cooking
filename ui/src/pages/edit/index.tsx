@@ -552,6 +552,7 @@ function FormScreen(props: FormScreenProps): ReactElement {
           <Button onClick={() => setConfirmDelete(false)}>Abbrechen</Button>
           <Button
             variant="danger"
+            className="mt-0"
             disabled={deleting}
             onClick={() => void doDelete()}
           >

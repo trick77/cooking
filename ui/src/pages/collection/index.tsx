@@ -176,7 +176,7 @@ export function CollectionPage({ id }: { id: number }) {
       right={<MoreButton />}
     >
       {me?.authenticated === true ? (
-        <div className="flex flex-wrap gap-2">
+        <div className="col-actions">
           <Button
             onClick={() => {
               setName(collection.name);

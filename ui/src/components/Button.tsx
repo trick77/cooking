@@ -1,11 +1,12 @@
-// Button is the mock's .btn with its variants (primary, ghost, done, danger,
-// locked) and sizes (sm, big), plus the block/grow layout helpers. The block
+// Button is .btn (outlined by default) with its variants and sizes (sm, big),
+// plus the block/grow layout helpers. The block
 // class is "btnblock" on purpose: a bare "block" would also match Tailwind's
 // display utility (the same trap as the card grid's old .grid).
 
 import type { ButtonHTMLAttributes, ReactElement } from "react";
 
-export type ButtonVariant = "primary" | "ghost" | "done" | "danger" | "locked";
+export type ButtonVariant =
+  "primary" | "yellow" | "ghost" | "done" | "danger" | "locked";
 export type ButtonSize = "sm" | "big";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

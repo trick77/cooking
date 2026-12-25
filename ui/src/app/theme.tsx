@@ -19,8 +19,8 @@ export type ResolvedTheme = "light" | "dark";
 export const THEME_STORAGE_KEY = "cooking-theme";
 
 const THEME_COLORS: Record<ResolvedTheme, string> = {
-  light: "#FAF3E8",
-  dark: "#18120F",
+  light: "#F4F6EE",
+  dark: "#101A14",
 };
 
 export interface ThemeValue {

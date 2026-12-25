@@ -1,6 +1,6 @@
-// The "Heute" start page: hero with the season greeting and the surprise draw
-// (mock .surprise card), one horizontal row per server suggestion row, and the
-// "Zuletzt gekocht" list (mock .rowlist/.rrow).
+// The "Heute" start page: hero with the season tag, the search and the surprise
+// draw (.surprise card), one horizontal row per server suggestion row, and the
+// "Zuletzt gekocht" list (.rowlist/.rrow).
 
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent, ReactElement } from "react";
@@ -15,25 +15,16 @@ import { EmptyState } from "../../components/EmptyState";
 import {
   formatCookedDate,
   formatMinutes,
-  SEASON_ICONS,
+  placeholderClass,
   seasonLabel,
 } from "../../components/format";
-import { HeroPot } from "../../components/HeroPot";
 import { Icon } from "../../components/Icon";
 import { RecipeCard } from "../../components/RecipeCard";
 import { Spinner } from "../../components/Spinner";
 import { Stars } from "../../components/Stars";
 
-// Deterministic placeholder tints, matching RecipeCard's placeholders.
-const TINTS = [
-  "var(--accent-soft)",
-  "var(--warn-soft)",
-  "var(--green-soft)",
-  "var(--ice-soft)",
-];
-
 // Thumb is a small recipe image (surprise card, recent rows): photo or the
-// same tinted placeholder RecipeCard uses.
+// same placeholder RecipeCard uses.
 function Thumb({
   card,
   size = 28,
@@ -52,10 +43,7 @@ function Thumb({
     );
   }
   return (
-    <div
-      className="card-ph"
-      style={{ background: TINTS[card.id % TINTS.length] }}
-    >
+    <div className={placeholderClass(card.id)}>
       <Icon name="pot" size={size} />
     </div>
   );
@@ -186,51 +174,30 @@ export function HomePage() {
     <div className="screen home">
       <header className="topbar only-phone">
         <div className="brand">
-          <span className="logo">
-            <Icon name="pot" size={20} />
-          </span>
           <b>Cooking</b>
         </div>
         <MoreButton />
       </header>
       <section className="hero">
-        <HeroPot />
-        <p className="eyebrow">{seasonLabel(home.season)}</p>
-        <h1 className="display">
-          Was kochen wir{" "}
-          <span className="squiggle">
-            heute?
-            <svg
-              className="sq"
-              viewBox="0 0 120 12"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <path d="M2 8c12-7 20 5 32-1s20-6 32 0 22 5 30-1 14-3 22 1" />
-            </svg>
-          </span>
-        </h1>
-        <form className="search" role="search" onSubmit={submitSearch}>
-          <Icon name="search" size={20} />
-          <input
-            type="search"
-            placeholder="Rezept, Zutat oder Tag suchen"
-            aria-label="Rezept, Zutat oder Tag suchen"
-            enterKeyHint="search"
-            autoComplete="off"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </form>
-        <div className="hero-actions">
-          <Button variant="primary" onClick={draw}>
+        <p className="tag">{seasonLabel(home.season)}</p>
+        <h1 className="display">Was kochen wir heute?</h1>
+        <div className="hero-tools">
+          <form className="search" role="search" onSubmit={submitSearch}>
+            <Icon name="search" size={20} />
+            <input
+              type="search"
+              placeholder="Rezept, Zutat oder Tag suchen"
+              aria-label="Rezept, Zutat oder Tag suchen"
+              enterKeyHint="search"
+              autoComplete="off"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </form>
+          <Button variant="yellow" onClick={draw}>
             <Icon name="shuffle" size={20} />
             {drawn ? "Nochmal" : "Überrasch mich"}
           </Button>
-          <span className="season-hint">
-            <Icon name={SEASON_ICONS[home.season]} size={15} />
-            {seasonLabel(home.season)}: was jetzt Saison hat
-          </span>
         </div>
         {surprise != null ? (
           <SurpriseCard card={surprise} season={home.season} />
@@ -268,7 +235,6 @@ export function HomePage() {
                       key={card.id}
                       card={card}
                       big={row.key === "season"}
-                      badge={row.key === "season" ? row.title : undefined}
                     />
                   ))}
                 </div>
