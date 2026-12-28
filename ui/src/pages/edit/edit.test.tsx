@@ -1182,7 +1182,7 @@ test("an unconfirmed tag is saved with the recipe", async () => {
   const post = calls.find(
     (call) => call.method === "POST" && call.path === "/api/v1/recipes",
   );
-  expect((post?.body as RecipeInput).tags).toEqual(["schnell"]);
+  expect((post?.body as RecipeInput | undefined)?.tags).toEqual(["schnell"]);
 });
 
 test("Trotzdem speichern sends the form's current state, not the captured one", async () => {
@@ -1400,6 +1400,6 @@ test("a retry does not send the imported image_urls again", async () => {
   const update = calls.find(
     (call) => call.method === "PUT" && call.path === "/api/v1/recipes/8",
   );
-  expect((create?.body as RecipeInput).image_urls).toHaveLength(2);
-  expect((update?.body as RecipeInput).image_urls).toEqual([]);
+  expect((create?.body as RecipeInput | undefined)?.image_urls).toHaveLength(2);
+  expect((update?.body as RecipeInput | undefined)?.image_urls).toEqual([]);
 });
